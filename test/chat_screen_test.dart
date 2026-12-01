@@ -26,6 +26,46 @@ class _Settings extends Fake implements SettingsRepository {
 }
 
 void main() {
+  testWidgets('chat history delete requires confirmation from menu or swipe',
+      (tester) async {
+    await _openChat(tester, const Size(375, 667), dark: true);
+    await tester.tap(find.byTooltip('Open sidebar'));
+    await tester.pumpAndSettle();
+
+    final options = find.byTooltip('Options for Project plan');
+    final dialog = find.byType(AlertDialog);
+    final sidebarTitle = find.widgetWithText(ListTile, 'Project plan');
+
+    await tester.tap(options);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    expect(
+        find.descendant(
+            of: dialog, matching: find.textContaining('Project plan')),
+        findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(sidebarTitle, findsOneWidget);
+
+    await tester.drag(sidebarTitle, const Offset(-220, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('Delete chat?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(sidebarTitle, findsOneWidget);
+
+    await tester.tap(options);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+    await tester.pumpAndSettle();
+    expect(sidebarTitle, findsNothing);
+    expect(find.widgetWithText(ListTile, 'Weekly notes'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('new and previous chats wait for a tap to open the keyboard',
       (tester) async {
     await _openChat(tester, const Size(375, 667));

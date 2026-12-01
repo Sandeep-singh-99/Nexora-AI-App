@@ -80,6 +80,46 @@ class _ConversationDrawerState extends State<ConversationDrawer> {
     }
   }
 
+  Future<void> _confirmDelete(ConversationEntity chat) async {
+    final colors = context.colors;
+    final danger = _deleteColor(colors);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        scrollable: true,
+        backgroundColor: colors.card,
+        icon: Icon(Icons.delete_outline_rounded, color: danger),
+        title: const Text('Delete chat?'),
+        content: Text(
+          '“${chat.title}” and its messages will be permanently deleted.',
+          style: TextStyle(color: colors.textSecondary),
+        ),
+        actions: [
+          TextButton(
+            autofocus: true,
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: danger,
+              foregroundColor: colors.isDark ? colors.background : Colors.white,
+            ),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (mounted && confirmed == true) {
+      HapticUtils.mediumImpact();
+      context.read<ConversationBloc>().add(DeleteConversationEvent(chat.id));
+    }
+  }
+
+  Color _deleteColor(AppColors colors) =>
+      colors.isDark ? const Color(0xFFFCA5A5) : colors.error;
+
   @override
   Widget build(BuildContext context) {
     const sidebarScheme = ColorScheme.dark(
@@ -270,7 +310,8 @@ class _ConversationDrawerState extends State<ConversationDrawer> {
                         ? 'No conversations yet'
                         : 'No matching chats',
                     textAlign: TextAlign.center,
-                    style: const TextStyle(color: WorkspacePalette.sidebarMuted),
+                    style:
+                        const TextStyle(color: WorkspacePalette.sidebarMuted),
                   ),
               },
             ),
@@ -321,7 +362,7 @@ class _ConversationDrawerState extends State<ConversationDrawer> {
         child: const Icon(Icons.delete_outline_rounded, color: Colors.white),
       ),
       confirmDismiss: (_) async {
-        context.read<ConversationBloc>().add(DeleteConversationEvent(chat.id));
+        await _confirmDelete(chat);
         return false;
       },
       child: ListTile(
@@ -337,7 +378,8 @@ class _ConversationDrawerState extends State<ConversationDrawer> {
               ? Icons.push_pin_outlined
               : Icons.chat_bubble_outline_rounded,
           size: 18,
-          color: selected ? WorkspacePalette.mint : WorkspacePalette.sidebarMuted,
+          color:
+              selected ? WorkspacePalette.mint : WorkspacePalette.sidebarMuted,
         ),
         title: Text(
           chat.title,
@@ -353,8 +395,26 @@ class _ConversationDrawerState extends State<ConversationDrawer> {
           builder: (context) => PopupMenuButton<_ConversationAction>(
             tooltip: 'Options for ${chat.title}',
             color: context.colors.card,
-            icon: const Icon(Icons.more_horiz_rounded,
-                color: WorkspacePalette.sidebarMuted),
+            surfaceTintColor: Colors.transparent,
+            elevation: 8,
+            position: PopupMenuPosition.under,
+            offset: const Offset(0, 4),
+            constraints: const BoxConstraints(minWidth: 184, maxWidth: 248),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+              side: BorderSide(color: context.colors.border),
+            ),
+            icon: DecoratedBox(
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: .07),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                child: Icon(Icons.more_horiz_rounded,
+                    size: 19, color: WorkspacePalette.sidebarMuted),
+              ),
+            ),
             onSelected: (action) {
               final bloc = context.read<ConversationBloc>();
               switch (action) {
@@ -367,7 +427,7 @@ class _ConversationDrawerState extends State<ConversationDrawer> {
                   bloc.add(UpdateConversationDetails(
                       id: chat.id, isArchived: !chat.isArchived));
                 case _ConversationAction.delete:
-                  bloc.add(DeleteConversationEvent(chat.id));
+                  _confirmDelete(chat);
               }
             },
             itemBuilder: (context) => [
@@ -392,10 +452,11 @@ class _ConversationDrawerState extends State<ConversationDrawer> {
           _ConversationAction action, IconData icon, String label) =>
       PopupMenuItem(
         value: action,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
         child: Builder(
           builder: (context) {
             final color = action == _ConversationAction.delete
-                ? context.colors.error
+                ? _deleteColor(context.colors)
                 : context.colors.textPrimary;
             return Row(
               children: [
