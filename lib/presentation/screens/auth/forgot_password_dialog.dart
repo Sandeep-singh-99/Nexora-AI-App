@@ -65,6 +65,10 @@ class _ForgotPasswordDialogState extends State<ForgotPasswordDialog> {
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
                 );
+              } else if (state is AuthFailureState) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(state.message)),
+                );
               }
             },
             builder: (context, state) {

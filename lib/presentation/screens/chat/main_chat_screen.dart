@@ -1,7 +1,9 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+
 import '../../../app/theme/app_colors.dart';
 import '../../../core/utils/haptic_utils.dart';
 import '../../../domain/entities/conversation_entity.dart';
@@ -14,6 +16,8 @@ import '../../blocs/conversation/conversation_state.dart';
 import '../../blocs/settings/settings_bloc.dart';
 import '../artifacts/artifact_viewer_modal.dart';
 import 'components/chat_input_bar.dart';
+import 'components/chat_palette.dart';
+import 'components/chat_welcome.dart';
 import 'components/conversation_drawer.dart';
 import 'components/message_bubble.dart';
 
@@ -26,434 +30,412 @@ class MainChatScreen extends StatefulWidget {
 
 class _MainChatScreenState extends State<MainChatScreen> {
   final _textController = TextEditingController();
+  final _composerFocus = FocusNode();
   final _scrollController = ScrollController();
-  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
+  final _scaffoldKey = GlobalKey<ScaffoldState>();
 
   bool _showScrollToBottom = false;
-  bool _wasStreaming = false;
   bool _isSubmitting = false;
+  bool _sidebarVisible = true;
+  bool _wasLoadingChat = false;
+  bool _wasStreaming = false;
 
   @override
   void initState() {
     super.initState();
     _scrollController.addListener(_scrollListener);
-    context.read<ConversationBloc>().add(LoadConversations());
-  }
-
-  void _scrollListener() {
-    if (!_scrollController.hasClients) return;
-    final maxScroll = _scrollController.position.maxScrollExtent;
-    final currentScroll = _scrollController.offset;
-    final show = (maxScroll - currentScroll) > 300;
-    if (show != _showScrollToBottom) {
-      setState(() => _showScrollToBottom = show);
-    }
-  }
-
-  void _scrollToBottom() {
-    if (_scrollController.hasClients) {
-      _scrollController.animateTo(
-        _scrollController.position.maxScrollExtent,
-        duration: const Duration(milliseconds: 300),
-        curve: Curves.easeOut,
-      );
-    }
+    context.read<ConversationBloc>().add(const LoadConversations());
   }
 
   @override
   void dispose() {
     _textController.dispose();
-    _scrollController.removeListener(_scrollListener);
+    _composerFocus.dispose();
     _scrollController.dispose();
     super.dispose();
   }
 
-  void _handleSendMessage(String text, String activeModel, String? conversationId) async {
-    if (_isSubmitting) return;
-    _isSubmitting = true;
-
-    try {
-      if (conversationId == null) {
-        // Draft mode: create new conversation on first prompt
-        final completer = Completer<ConversationEntity>();
-        context.read<ConversationBloc>().add(
-              CreateConversation(
-                title: 'New Chat',
-                initialMessage: text,
-                model: activeModel,
-                completer: completer,
-              ),
-            );
-        final newConv = await completer.future;
-        if (!mounted) return;
-        context.read<ChatBloc>().add(
-              SendMessage(
-                conversationId: newConv.id,
-                content: text,
-                model: activeModel,
-              ),
-            );
-        Future.delayed(const Duration(milliseconds: 150), _scrollToBottom);
-      } else {
-        context.read<ChatBloc>().add(
-              SendMessage(
-                conversationId: conversationId,
-                content: text,
-                model: activeModel,
-              ),
-            );
-        Future.delayed(const Duration(milliseconds: 150), _scrollToBottom);
-      }
-    } catch (_) {
-    } finally {
-      _isSubmitting = false;
+  void _scrollListener() {
+    final show = _scrollController.position.extentAfter > 300;
+    if (show != _showScrollToBottom) {
+      setState(() => _showScrollToBottom = show);
     }
   }
+
+  void _scrollToBottom({bool animate = false}) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scrollController.hasClients) return;
+      final bottom = _scrollController.position.maxScrollExtent;
+      if (animate && !MediaQuery.disableAnimationsOf(context)) {
+        _scrollController.animateTo(
+          bottom,
+          duration: const Duration(milliseconds: 240),
+          curve: Curves.easeOut,
+        );
+      } else {
+        _scrollController.jumpTo(bottom);
+      }
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  void _newChat() {
+    HapticUtils.lightImpact();
+    _dismissChatInput();
+    _textController.clear();
+    context.read<ConversationBloc>().add(ResetToNewChat());
+    context.read<ChatBloc>().add(ResetChat());
+  }
+
+  void _dismissChatInput() {
+    // Clear the chat's focus history so closing the drawer cannot restore it.
+    _composerFocus.enclosingScope?.focusedChild?.unfocus();
+  }
+
+  Future<void> _send(String text, String model, String? conversationId) async {
+    if (_isSubmitting) return;
+    final chat = context.read<ChatBloc>();
+    final state = chat.state;
+    if (state is ChatLoaded && state.isStreaming) return;
+
+    if (conversationId == null) {
+      setState(() => _isSubmitting = true);
+      final completer = Completer<ConversationEntity>();
+      context.read<ConversationBloc>().add(
+            CreateConversation(
+              initialMessage: text,
+              model: model,
+              completer: completer,
+            ),
+          );
+      try {
+        conversationId = (await completer.future).id;
+      } catch (_) {
+        if (mounted) {
+          if (_textController.text.isEmpty) _textController.text = text;
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+                content: Text('Could not start a chat. Try sending again.')),
+          );
+        }
+        return;
+      } finally {
+        if (mounted) setState(() => _isSubmitting = false);
+      }
+    }
+
+    if (!mounted) return;
+    chat.add(SendMessage(
+        conversationId: conversationId, content: text, model: model));
+    _scrollToBottom();
+  }
+
+  String? _selection(ConversationState state) =>
+      state is ConversationLoaded ? state.selectedConversationId : null;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final settings = context.watch<SettingsBloc>().state;
+    final conversation = context.watch<ConversationBloc>().state;
+    final selectedId = _selection(conversation);
+    final title = conversation is ConversationLoaded
+        ? conversation.currentConversation?.title
+        : null;
 
     return BlocListener<ConversationBloc, ConversationState>(
-      listener: (context, convState) {
-        if (convState is ConversationLoaded) {
-          final selectedId = convState.selectedConversationId;
-          if (selectedId != null) {
-            final chatState = context.read<ChatBloc>().state;
-            final currentConvId = (chatState is ChatLoaded && chatState.messages.isNotEmpty)
+      listenWhen: (previous, current) =>
+          current is ConversationLoaded &&
+          (previous is! ConversationLoaded ||
+              _selection(previous) != _selection(current)),
+      listener: (context, state) {
+        final chat = context.read<ChatBloc>();
+        final id = _selection(state);
+        final chatState = chat.state;
+        final currentId =
+            chatState is ChatLoaded && chatState.messages.isNotEmpty
                 ? chatState.messages.first.conversationId
                 : null;
-            // Only reload messages if switching to a different conversation
-            if (selectedId != currentConvId) {
-              context.read<ChatBloc>().add(LoadMessages(selectedId));
-            }
-          } else {
-            // New chat draft mode
-            context.read<ChatBloc>().add(ResetChat());
-          }
+
+        if (id == null) {
+          chat.add(ResetChat());
+        } else if (id != currentId && !_isSubmitting) {
+          chat.add(LoadMessages(id));
         }
       },
-      child: BlocBuilder<SettingsBloc, SettingsState>(
-        builder: (context, settingsState) {
-          final activeModel = settingsState.activeModel;
+      child: LayoutBuilder(
+        builder: (context, viewport) {
+          final wide = viewport.maxWidth >= 920;
+          final sidebarOpen = wide && _sidebarVisible;
 
-          return BlocBuilder<ConversationBloc, ConversationState>(
-            builder: (context, convState) {
-              final currentConv = convState is ConversationLoaded ? convState.currentConversation : null;
-              final convId = convState is ConversationLoaded ? convState.selectedConversationId : null;
-
-              return Scaffold(
-                key: _scaffoldKey,
-                backgroundColor: colors.background,
-                drawer: ConversationDrawer(
-                  onSelect: (id) {
-                    context.read<ConversationBloc>().add(SelectConversation(id));
-                  },
-                  onNewChat: () {
-                    HapticUtils.lightImpact();
-                    context.read<ConversationBloc>().add(ResetToNewChat());
-                    context.read<ChatBloc>().add(ResetChat());
-                  },
-                ),
-                appBar: AppBar(
-                  backgroundColor: colors.background,
-                  elevation: 0,
-                  scrolledUnderElevation: 0,
-                  leading: IconButton(
-                    icon: Icon(Icons.menu, color: colors.textPrimary),
-                    onPressed: () {
-                      HapticUtils.lightImpact();
-                      _scaffoldKey.currentState?.openDrawer();
-                    },
-                  ),
-                  title: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        currentConv?.title ?? 'Nexora AI',
-                        style: TextStyle(
-                          color: colors.textPrimary,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      Text(
-                        activeModel,
-                        style: TextStyle(
-                          color: colors.textMuted,
-                          fontSize: 11,
-                        ),
-                      ),
-                    ],
-                  ),
-                  actions: [
-                    if (settingsState.hasByok)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: colors.surface,
-                            borderRadius: BorderRadius.circular(6),
-                            border: Border.all(color: colors.border),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Container(
-                                width: 6,
-                                height: 6,
-                                decoration: BoxDecoration(
-                                  color: colors.success,
-                                  shape: BoxShape.circle,
-                                ),
-                              ),
-                              const SizedBox(width: 5),
-                              Text(
-                                'BYOK',
-                                style: TextStyle(
-                                  color: colors.textSecondary,
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    IconButton(
-                      icon: Icon(Icons.edit_note, color: colors.textSecondary),
-                      tooltip: 'New Conversation',
-                      onPressed: () {
-                        HapticUtils.lightImpact();
-                        context.read<ConversationBloc>().add(ResetToNewChat());
-                        context.read<ChatBloc>().add(ResetChat());
-                      },
-                    ),
-                  ],
-                ),
-                body: BlocConsumer<ChatBloc, ChatState>(
-                  listener: (context, chatState) {
-                    if (chatState is ChatLoaded) {
-                      if (chatState.isStreaming) {
-                        _scrollToBottom();
-                      } else if (_wasStreaming) {
-                        // Generation just finished! Refresh conversations so sidebar shows new title and messages
-                        context.read<ConversationBloc>().add(LoadConversations());
-                      }
-                      _wasStreaming = chatState.isStreaming;
-
-                      if (chatState.errorMessage != null && !chatState.isQuotaExceeded) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(chatState.errorMessage!),
-                            backgroundColor: colors.error,
-                          ),
-                        );
-                        context.read<ChatBloc>().add(ClearChatError());
-                      }
-                    }
-                  },
-                  builder: (context, chatState) {
-                    final messages = chatState is ChatLoaded ? chatState.messages : [];
-                    final isStreaming = chatState is ChatLoaded ? chatState.isStreaming : false;
-                    final isQuotaExceeded = chatState is ChatLoaded ? chatState.isQuotaExceeded : false;
-
-                    return Column(
-                      children: [
-                        // Quota Exceeded Banner
-                        if (isQuotaExceeded) ...[
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                            decoration: BoxDecoration(
-                              color: colors.surface,
-                              border: Border(
-                                bottom: BorderSide(color: colors.border),
-                              ),
-                            ),
-                            child: Row(
-                              children: [
-                                Icon(Icons.warning_amber_rounded, color: colors.warning, size: 20),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Text(
-                                    'Shared cloud quota reached. Add your BYOK key in settings to continue.',
-                                    style: TextStyle(color: colors.textSecondary, fontSize: 12),
-                                  ),
-                                ),
-                                TextButton(
-                                  onPressed: () => context.push('/settings'),
-                                  child: Text(
-                                    'Add Key',
-                                    style: TextStyle(
-                                      color: colors.textPrimary,
-                                      fontWeight: FontWeight.w600,
-                                      fontSize: 12,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-
-                        // Main Messages List
-                        Expanded(
-                          child: Stack(
-                            children: [
-                              messages.isEmpty
-                                  ? _buildEmptyState(colors)
-                                  : ListView.builder(
-                                      controller: _scrollController,
-                                      padding: const EdgeInsets.only(top: 12, bottom: 20),
-                                      itemCount: messages.length,
-                                      itemBuilder: (context, index) {
-                                        final msg = messages[index];
-                                        final isExpanded = chatState is ChatLoaded &&
-                                            chatState.isThinkingExpanded(msg.id);
-
-                                        return MessageBubble(
-                                          message: msg,
-                                          isThinkingExpanded: isExpanded,
-                                          onToggleThinking: () {
-                                            context.read<ChatBloc>().add(ToggleThinkingExpanded(msg.id));
-                                          },
-                                          onRegenerate: () {
-                                            if (convId != null) {
-                                              context.read<ChatBloc>().add(
-                                                    RegenerateLastResponse(
-                                                      conversationId: convId,
-                                                      model: activeModel,
-                                                    ),
-                                                  );
-                                            }
-                                          },
-                                          onViewArtifact: (artifact) {
-                                            ArtifactViewerModal.show(context, artifact);
-                                          },
-                                          onPromptTap: (prompt) {
-                                            _textController.text = prompt;
-                                            _handleSendMessage(prompt, activeModel, convId);
-                                          },
-                                        );
-                                      },
-                                    ),
-
-                              // Scroll to bottom floating button
-                              if (_showScrollToBottom)
-                                Positioned(
-                                  right: 16,
-                                  bottom: 16,
-                                  child: FloatingActionButton.small(
-                                    backgroundColor: colors.card,
-                                    foregroundColor: colors.textPrimary,
-                                    elevation: 2,
-                                    shape: CircleBorder(
-                                      side: BorderSide(color: colors.border),
-                                    ),
-                                    onPressed: _scrollToBottom,
-                                    child: const Icon(Icons.keyboard_arrow_down, size: 20),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-
-                        // Chat Input Bar
-                        ChatInputBar(
-                          controller: _textController,
-                          isStreaming: isStreaming,
-                          activeModel: activeModel,
-                          onSend: (text) => _handleSendMessage(text, activeModel, convId),
-                          onStop: () {
-                            context.read<ChatBloc>().add(StopGeneration());
-                          },
-                          onModelChanged: (newModel) {
-                            context.read<SettingsBloc>().add(UpdateActiveModelEvent(newModel));
-                          },
-                          onAttachmentTap: () => context.push('/documents'),
-                        ),
-                      ],
-                    );
-                  },
-                ),
-              );
+          void closeDrawer() => _scaffoldKey.currentState?.closeDrawer();
+          final sidebar = ConversationDrawer(
+            isModal: !wide,
+            onClose: wide
+                ? () => setState(() => _sidebarVisible = false)
+                : closeDrawer,
+            onSelect: (id) {
+              _dismissChatInput();
+              if (!wide) closeDrawer();
+              HapticUtils.selectionClick();
+              context.read<ConversationBloc>().add(SelectConversation(id));
             },
+            onNewChat: () {
+              if (!wide) closeDrawer();
+              _newChat();
+            },
+          );
+
+          return Scaffold(
+            key: _scaffoldKey,
+            backgroundColor: WorkspacePalette.canvas(colors),
+            drawer: wide ? null : sidebar,
+            body: Row(
+              children: [
+                if (sidebarOpen) SizedBox(width: 284, child: sidebar),
+                Expanded(
+                  key: const ValueKey('chat-workspace'),
+                  child: SafeArea(
+                    bottom: false,
+                    child: Column(
+                      children: [
+                        _header(
+                          title: title ?? 'New chat',
+                          settings: settings,
+                          onOpenSidebar: sidebarOpen
+                              ? null
+                              : () {
+                                  HapticUtils.lightImpact();
+                                  if (wide) {
+                                    setState(() => _sidebarVisible = true);
+                                  } else {
+                                    _scaffoldKey.currentState?.openDrawer();
+                                  }
+                                },
+                        ),
+                        Expanded(
+                            child: _chatBody(settings.activeModel, selectedId)),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
           );
         },
       ),
     );
   }
 
-  Widget _buildEmptyState(AppColors colors) {
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            // Solid minimalist icon badge - Zero gradients
-            Container(
-              width: 52,
-              height: 52,
-              decoration: BoxDecoration(
-                color: colors.primary,
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Icon(Icons.auto_awesome, color: colors.onPrimary, size: 26),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'How can Nexora assist you today?',
-              style: TextStyle(
-                color: colors.textPrimary,
-                fontSize: 18,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Autonomous multi-agent workflows, research, code synthesis, and document grounding.',
-              style: TextStyle(color: colors.textSecondary, fontSize: 13),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 24),
+  Widget _header({
+    required String title,
+    required SettingsState settings,
+    required VoidCallback? onOpenSidebar,
+  }) {
+    final colors = context.colors;
+    final accent = WorkspacePalette.accent(colors);
+    final model = settings.activeModel;
 
-            // Starter Prompts
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              alignment: WrapAlignment.center,
-              children: [
-                _buildPromptChip(colors, 'Analyze latest AI breakthroughs'),
-                _buildPromptChip(colors, 'Write a clean Dart 3 BLoC pattern'),
-                _buildPromptChip(colors, 'Derive the Euler-Lagrange equation'),
-                _buildPromptChip(colors, 'Summarize video transcript into notes'),
-              ],
-            ),
-          ],
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.card,
+        border: Border(bottom: BorderSide(color: colors.border)),
+      ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 68),
+        child: Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(12, 6, 12, 6),
+          child: Row(
+            children: [
+              if (onOpenSidebar != null)
+                IconButton(
+                  tooltip: 'Open sidebar',
+                  onPressed: onOpenSidebar,
+                  icon: const Icon(Icons.menu_rounded),
+                  color: colors.textSecondary,
+                ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: colors.textPrimary,
+                          fontSize: 17,
+                          letterSpacing: -.2,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    if (model.isNotEmpty)
+                      Text(
+                        model,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            color: colors.textSecondary, fontSize: 12),
+                      ),
+                  ],
+                ),
+              ),
+              if (settings.hasByok)
+                Tooltip(
+                  message: 'Using your API key',
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    child: Icon(Icons.key_outlined, color: accent, size: 20),
+                  ),
+                ),
+              IconButton(
+                tooltip: 'New conversation',
+                onPressed: _newChat,
+                icon: const Icon(Icons.edit_square, size: 21),
+                color: accent,
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildPromptChip(AppColors colors, String prompt) {
-    return ActionChip(
-      backgroundColor: colors.card,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: colors.border),
-      ),
-      label: Text(
-        prompt,
-        style: TextStyle(color: colors.textPrimary, fontSize: 12),
-      ),
-      onPressed: () {
-        HapticUtils.lightImpact();
-        _textController.text = prompt;
+  Widget _chatBody(String model, String? conversationId) {
+    final colors = context.colors;
+
+    return BlocConsumer<ChatBloc, ChatState>(
+      listener: (context, state) {
+        if (state is ChatLoading) _wasLoadingChat = true;
+        if (state is! ChatLoaded) return;
+        if ((state.isStreaming && !_showScrollToBottom) || _wasLoadingChat) {
+          _scrollToBottom();
+        }
+        if (_wasStreaming && !state.isStreaming) {
+          context.read<ConversationBloc>().add(const LoadConversations());
+        }
+        _wasLoadingChat = false;
+        _wasStreaming = state.isStreaming;
+
+        if (state.errorMessage != null && !state.isQuotaExceeded) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(state.errorMessage!)),
+          );
+          context.read<ChatBloc>().add(ClearChatError());
+        }
       },
+      builder: (context, state) {
+        final chat = state is ChatLoaded ? state : null;
+        final messages = chat?.messages ?? [];
+        final isStreaming = chat?.isStreaming ?? false;
+
+        return Column(
+          children: [
+            if (chat?.isQuotaExceeded == true)
+              Material(
+                color: colors.surface,
+                child: ListTile(
+                  leading:
+                      Icon(Icons.warning_amber_rounded, color: colors.warning),
+                  title: const Text('Shared cloud quota reached.'),
+                  trailing: TextButton(
+                    onPressed: () => context.push('/settings'),
+                    child: const Text('Add API key'),
+                  ),
+                ),
+              ),
+            Expanded(
+              child: switch (state) {
+                ChatLoading() =>
+                  const Center(child: CircularProgressIndicator()),
+                ChatError() when conversationId != null => Center(
+                    child: TextButton.icon(
+                      icon: const Icon(Icons.refresh_rounded),
+                      label: const Text('Retry loading messages'),
+                      onPressed: () => context
+                          .read<ChatBloc>()
+                          .add(LoadMessages(conversationId)),
+                    ),
+                  ),
+                _ when messages.isEmpty =>
+                  ChatWelcome(onPromptTap: _fillPrompt),
+                _ => Stack(
+                    children: [
+                      ListView.builder(
+                        controller: _scrollController,
+                        padding: const EdgeInsets.symmetric(vertical: 18),
+                        itemCount: messages.length,
+                        itemBuilder: (context, index) {
+                          final message = messages[index];
+                          return Center(
+                            child: SizedBox(
+                              width: 800,
+                              child: MessageBubble(
+                                message: message,
+                                isThinkingExpanded:
+                                    chat!.isThinkingExpanded(message.id),
+                                onToggleThinking: () => context
+                                    .read<ChatBloc>()
+                                    .add(ToggleThinkingExpanded(message.id)),
+                                onRegenerate: conversationId == null
+                                    ? null
+                                    : () => context.read<ChatBloc>().add(
+                                          RegenerateLastResponse(
+                                              conversationId: conversationId,
+                                              model: model),
+                                        ),
+                                onViewArtifact: (artifact) =>
+                                    ArtifactViewerModal.show(context, artifact),
+                                onPromptTap: (prompt) =>
+                                    _send(prompt, model, conversationId),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                      if (_showScrollToBottom)
+                        Positioned(
+                          bottom: 8,
+                          left: 0,
+                          right: 0,
+                          child: Center(
+                            child: IconButton.filledTonal(
+                              tooltip: 'Scroll to latest message',
+                              onPressed: () => _scrollToBottom(animate: true),
+                              icon:
+                                  const Icon(Icons.keyboard_arrow_down_rounded),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+              },
+            ),
+            ChatInputBar(
+              controller: _textController,
+              focusNode: _composerFocus,
+              isStreaming: isStreaming,
+              isSubmitting: _isSubmitting || state is ChatLoading,
+              onSend: (text) => _send(text, model, conversationId),
+              onStop: () => context.read<ChatBloc>().add(StopGeneration()),
+              onAttachmentTap: () => context.push('/documents'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  void _fillPrompt(String prompt) {
+    HapticUtils.lightImpact();
+    _textController.value = TextEditingValue(
+      text: prompt,
+      selection: TextSelection.collapsed(offset: prompt.length),
     );
   }
 }
