@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../core/di/injection.dart';
-import '../core/security/secure_storage_service.dart';
 import '../presentation/blocs/artifacts/artifact_bloc.dart';
 import '../presentation/blocs/auth/auth_bloc.dart';
 import '../presentation/blocs/auth/auth_event.dart';
@@ -28,7 +27,7 @@ class _NexoraAppState extends State<NexoraApp> {
   void initState() {
     super.initState();
     _authBloc = sl<AuthBloc>()..add(AuthCheckRequested());
-    _appRouter = AppRouter(sl<SecureStorageService>(), _authBloc);
+    _appRouter = AppRouter(_authBloc);
   }
 
   @override

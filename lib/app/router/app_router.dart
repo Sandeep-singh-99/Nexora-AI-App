@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import '../../core/security/secure_storage_service.dart';
 import '../../presentation/blocs/auth/auth_bloc.dart';
 import '../../presentation/blocs/auth/auth_state.dart';
 import '../../presentation/screens/auth/login_screen.dart';
@@ -30,11 +29,10 @@ class GoRouterRefreshStream extends ChangeNotifier {
 }
 
 class AppRouter {
-  final SecureStorageService _storageService;
   final AuthBloc _authBloc;
   late final GoRouterRefreshStream _refreshStream;
 
-  AppRouter(this._storageService, this._authBloc) {
+  AppRouter(this._authBloc) {
     _refreshStream = GoRouterRefreshStream(_authBloc.stream);
   }
 
@@ -43,36 +41,24 @@ class AppRouter {
   }
 
   late final GoRouter router = GoRouter(
-    initialLocation: '/chat',
+    initialLocation: '/login',
     refreshListenable: _refreshStream,
     redirect: (BuildContext context, GoRouterState state) async {
-      final isAuthRoute = state.matchedLocation == '/login' || state.matchedLocation == '/register';
-
-      // 1. Check live AuthBloc state
-      final authState = _authBloc.state;
-      if (authState is Unauthenticated) {
-        if (!isAuthRoute) return '/login';
-        return null;
-      }
-      if (authState is Authenticated) {
-        if (isAuthRoute) return '/chat';
-        return null;
+      final isAuthRoute = state.matchedLocation == '/login' ||
+          state.matchedLocation == '/register';
+      var authState = _authBloc.state;
+      if (isAuthRoute) {
+        return authState is Authenticated ? '/chat' : null;
       }
 
-      // 2. Fallback to secure storage tokens (e.g. cold start before AuthBloc finishes check)
-      final token = await _storageService.getAccessToken();
-      final refreshToken = await _storageService.getRefreshToken();
-      final hasToken = (token != null && token.isNotEmpty) || (refreshToken != null && refreshToken.isNotEmpty);
-
-      if (!hasToken && !isAuthRoute) {
-        return '/login';
+      // Wait for the session check so signed-in users keep their deep link.
+      if (authState is AuthInitial || authState is AuthLoading) {
+        authState = await _authBloc.stream.firstWhere(
+          (state) => state is! AuthInitial && state is! AuthLoading,
+          orElse: Unauthenticated.new,
+        );
       }
-
-      if (hasToken && isAuthRoute) {
-        return '/chat';
-      }
-
-      return null;
+      return authState is Authenticated ? null : '/login';
     },
     routes: [
       GoRoute(
