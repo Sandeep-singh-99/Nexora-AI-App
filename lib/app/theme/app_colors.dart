@@ -52,52 +52,55 @@ class AppColors extends ThemeExtension<AppColors> {
         (Theme.of(context).brightness == Brightness.dark ? dark : light);
   }
 
-  /// Clean, modern light theme - crisp, solid, zero gradients, zero neon colors
+  Color get button => isDark ? const Color(0xFF474E59) : const Color(0xFFE3E8EF);
+  Color get accentSurface => isDark ? const Color(0xFF29394F) : const Color(0xFFE7EFFA);
+  Color get dangerFill => isDark ? const Color(0xFF81363B) : const Color(0xFFFCE8E8);
+  Color get successFill => isDark ? const Color(0xFF254C36) : const Color(0xFFE3F2E8);
+
   static const AppColors light = AppColors(
     brightness: Brightness.light,
-    background: Color(0xFFF9FAFB), // Clean off-white
-    surface: Color(0xFFF3F4F6),    // Cool subtle gray
-    card: Color(0xFFFFFFFF),       // Pure white card
-    cardHover: Color(0xFFE5E7EB),  // Subtle hover gray
-    border: Color(0xFFE2E8F0),     // Clean 1px solid border
-    borderSubtle: Color(0xFFF1F5F9),
-    textPrimary: Color(0xFF0F172A), // Crisp slate-900 black
-    textSecondary: Color(0xFF475569), // Slate-600
-    textMuted: Color(0xFF94A3B8),     // Slate-400
-    primary: Color(0xFF0F172A),       // Solid slate charcoal
-    onPrimary: Color(0xFFFFFFFF),     // Pure white
-    userBubble: Color(0xFF0F172A),    // Clean dark slate user bubble
-    onUserBubble: Color(0xFFFFFFFF),
-    aiBubble: Color(0xFFFFFFFF),      // Clean white AI card bubble
-    onAiBubble: Color(0xFF0F172A),
-    success: Color(0xFF16A34A),       // Functional forest emerald
-    warning: Color(0xFFD97706),       // Functional amber
-    error: Color(0xFFDC2626),         // Functional crimson
-    info: Color(0xFF2563EB),          // Functional deep blue
+    background: Color(0xFFF7F8FA),
+    surface: Color(0xFFEEF1F5),
+    card: Color(0xFFFFFFFF),
+    cardHover: Color(0xFFE9EDF3),
+    border: Color(0xFF7D8796),
+    borderSubtle: Color(0xFFD8DFE8),
+    textPrimary: Color(0xFF202733),
+    textSecondary: Color(0xFF465163),
+    textMuted: Color(0xFF596677),
+    primary: Color(0xFF303946),
+    onPrimary: Color(0xFFFFFFFF),
+    userBubble: Color(0xFFE8EDF4),
+    onUserBubble: Color(0xFF202733),
+    aiBubble: Color(0xFFF7F8FA),
+    onAiBubble: Color(0xFF202733),
+    success: Color(0xFF20653A),
+    warning: Color(0xFF865100),
+    error: Color(0xFFA72A34),
+    info: Color(0xFF315989),
   );
 
-  /// Clean, modern dark theme - matte charcoal/graphite, zero gradients, zero neon colors
   static const AppColors dark = AppColors(
     brightness: Brightness.dark,
-    background: Color(0xFF0E1116), // Solid deep charcoal black
-    surface: Color(0xFF161920),    // Solid dark surface
-    card: Color(0xFF1B1E26),       // Solid container card
-    cardHover: Color(0xFF242833),  // Solid hover/active state
-    border: Color(0xFF282C37),     // Clean subtle border
-    borderSubtle: Color(0xFF1E212B),
-    textPrimary: Color(0xFFF8FAFC), // Pure crisp white
-    textSecondary: Color(0xFF94A3B8), // Slate-400
-    textMuted: Color(0xFF64748B),     // Slate-500
-    primary: Color(0xFFF8FAFC),       // Clean solid white primary
-    onPrimary: Color(0xFF0E1116),     // Deep contrast text
-    userBubble: Color(0xFF242833),    // Solid graphite user bubble
-    onUserBubble: Color(0xFFF8FAFC),
-    aiBubble: Color(0xFF161920),      // Solid dark surface AI bubble
-    onAiBubble: Color(0xFFF8FAFC),
-    success: Color(0xFF22C55E),       // Functional emerald
-    warning: Color(0xFFF59E0B),       // Functional amber
-    error: Color(0xFFEF4444),         // Functional red
-    info: Color(0xFF3B82F6),          // Functional blue
+    background: Color(0xFF1C1E23),
+    surface: Color(0xFF23262D),
+    card: Color(0xFF292D35),
+    cardHover: Color(0xFF323741),
+    border: Color(0xFF7D8796),
+    borderSubtle: Color(0xFF3D4450),
+    textPrimary: Color(0xFFF0F3F8),
+    textSecondary: Color(0xFFCED6E2),
+    textMuted: Color(0xFFACB7C7),
+    primary: Color(0xFFDDE5EF),
+    onPrimary: Color(0xFF222933),
+    userBubble: Color(0xFF333A46),
+    onUserBubble: Color(0xFFF0F3F8),
+    aiBubble: Color(0xFF1C1E23),
+    onAiBubble: Color(0xFFF0F3F8),
+    success: Color(0xFF8AD7A3),
+    warning: Color(0xFFF2C476),
+    error: Color(0xFFFFA6A6),
+    info: Color(0xFFADC9EE),
   );
 
   @override

@@ -7,28 +7,40 @@ import 'package:nexora_ai_app/presentation/widgets/glass_container.dart';
 
 void main() {
   group('AppTheme & AppColors Tests', () {
-    test('lightTheme has Brightness.light and AppColors.light extension', () {
-      final theme = AppTheme.lightTheme;
-      expect(theme.brightness, Brightness.light);
-      final colors = theme.extension<AppColors>();
-      expect(colors, isNotNull);
-      expect(colors!.brightness, Brightness.light);
-      expect(colors.background, const Color(0xFFF9FAFB));
-      expect(colors.textPrimary, const Color(0xFF0F172A));
-      expect(colors.primary, const Color(0xFF0F172A));
-      expect(colors.onPrimary, const Color(0xFFFFFFFF));
-    });
-
-    test('darkTheme has Brightness.dark and AppColors.dark extension', () {
-      final theme = AppTheme.darkTheme;
-      expect(theme.brightness, Brightness.dark);
-      final colors = theme.extension<AppColors>();
-      expect(colors, isNotNull);
-      expect(colors!.brightness, Brightness.dark);
-      expect(colors.background, const Color(0xFF0E1116));
-      expect(colors.textPrimary, const Color(0xFFF8FAFC));
-      expect(colors.primary, const Color(0xFFF8FAFC));
-      expect(colors.onPrimary, const Color(0xFF0E1116));
+    test('light and dark themes have distinct backgrounds and readable controls', () {
+      expect(AppTheme.darkTheme.scaffoldBackgroundColor, const Color(0xFF1C1E23));
+      expect(AppTheme.darkTheme.brightness, Brightness.dark);
+      expect(AppTheme.lightTheme.scaffoldBackgroundColor, const Color(0xFFF7F8FA));
+      expect(AppTheme.lightTheme.brightness, Brightness.light);
+      for (final theme in [AppTheme.lightTheme, AppTheme.darkTheme]) {
+        final colors = theme.extension<AppColors>()!;
+        final button = theme.filledButtonTheme.style!;
+        expect(theme.brightness, colors.brightness);
+        expect(theme.scaffoldBackgroundColor, colors.background);
+        expect(theme.colorScheme.onSurface, colors.textPrimary);
+        expect(button.backgroundColor!.resolve({}), colors.button);
+        expect(button.foregroundColor!.resolve({}), colors.textPrimary);
+        expect(button.side!.resolve({WidgetState.focused})!.color, colors.info);
+        expect(theme.colorScheme.secondaryContainer, colors.accentSurface);
+        for (final (text, background) in [
+          (colors.textPrimary, colors.background),
+          (colors.textMuted, colors.cardHover),
+          (colors.textPrimary, colors.button),
+          (colors.primary, colors.onPrimary),
+          (colors.onUserBubble, colors.userBubble),
+          (colors.textPrimary, colors.dangerFill),
+          (colors.textPrimary, colors.successFill),
+          (colors.info, colors.accentSurface),
+          (colors.info, colors.userBubble),
+        ]) {
+          final textLuminance = text.computeLuminance() + 0.05;
+          final surfaceLuminance = background.computeLuminance() + 0.05;
+          final ratio = textLuminance / surfaceLuminance;
+          expect(ratio >= 1 ? ratio : 1 / ratio, greaterThanOrEqualTo(4.5));
+        }
+      }
+      expect(AppColors.light.card.computeLuminance(),
+          greaterThan(AppColors.dark.card.computeLuminance()));
     });
 
     testWidgets('Widgets adapt colors dynamically in Light Theme', (tester) async {
@@ -39,7 +51,7 @@ void main() {
             body: Builder(
               builder: (context) {
                 final c = context.colors;
-                expect(c.brightness, Brightness.light);
+                expect(c, AppColors.light);
                 return Column(
                   children: [
                     GlassContainer(

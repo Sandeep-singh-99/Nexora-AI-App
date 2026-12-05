@@ -55,7 +55,7 @@ class _TimeCardState extends State<TimeCard> {
       decoration: BoxDecoration(
         color: colors.card,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: colors.border),
+        border: Border.all(color: colors.borderSubtle),
       ),
       child: Row(
         children: [

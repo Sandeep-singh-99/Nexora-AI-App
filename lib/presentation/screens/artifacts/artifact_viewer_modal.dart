@@ -169,8 +169,8 @@ class _ArtifactViewerModalState extends State<ArtifactViewerModal> {
                       ],
                       selected: {activeTab},
                       style: SegmentedButton.styleFrom(
-                        selectedBackgroundColor: colors.primary,
-                        selectedForegroundColor: colors.onPrimary,
+                        selectedBackgroundColor: colors.button,
+                        selectedForegroundColor: colors.textPrimary,
                         foregroundColor: colors.textSecondary,
                         backgroundColor: colors.card,
                       ),
@@ -260,7 +260,15 @@ class _ArtifactViewerModalState extends State<ArtifactViewerModal> {
         child: HighlightView(
           widget.artifact.content,
           language: widget.artifact.language,
-          theme: colors.isDark ? atomOneDarkTheme : atomOneLightTheme,
+          theme: {
+            ...(colors.isDark ? atomOneDarkTheme : atomOneLightTheme),
+            'root': TextStyle(
+              color: colors.textPrimary,
+              backgroundColor: colors.surface,
+            ),
+            'comment': TextStyle(color: colors.textMuted, fontStyle: FontStyle.italic),
+            'quote': TextStyle(color: colors.textMuted, fontStyle: FontStyle.italic),
+          },
           textStyle: const TextStyle(
             fontFamily: 'monospace',
             fontSize: 13,

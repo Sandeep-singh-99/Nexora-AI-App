@@ -82,7 +82,7 @@ class _ConversationDrawerState extends State<ConversationDrawer> {
 
   Future<void> _confirmDelete(ConversationEntity chat) async {
     final colors = context.colors;
-    final danger = _deleteColor(colors);
+    final danger = colors.error;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -102,8 +102,8 @@ class _ConversationDrawerState extends State<ConversationDrawer> {
           ),
           FilledButton(
             style: FilledButton.styleFrom(
-              backgroundColor: danger,
-              foregroundColor: colors.isDark ? colors.background : Colors.white,
+              backgroundColor: colors.dangerFill,
+              foregroundColor: colors.textPrimary,
             ),
             onPressed: () => Navigator.pop(dialogContext, true),
             child: const Text('Delete'),
@@ -117,31 +117,20 @@ class _ConversationDrawerState extends State<ConversationDrawer> {
     }
   }
 
-  Color _deleteColor(AppColors colors) =>
-      colors.isDark ? const Color(0xFFFCA5A5) : colors.error;
-
   @override
   Widget build(BuildContext context) {
-    const sidebarScheme = ColorScheme.dark(
-      primary: WorkspacePalette.mint,
-      onPrimary: WorkspacePalette.ink,
-      surface: WorkspacePalette.ink,
-      onSurface: Colors.white,
-      onSurfaceVariant: WorkspacePalette.sidebarMuted,
-      outline: WorkspacePalette.sidebarLine,
-    );
+    final colors = context.colors;
     final theme = Theme.of(context).copyWith(
-      colorScheme: sidebarScheme,
-      iconTheme: const IconThemeData(color: WorkspacePalette.sidebarMuted),
+      iconTheme: IconThemeData(color: colors.textSecondary),
       textTheme: Theme.of(context).textTheme.apply(
-            bodyColor: Colors.white,
-            displayColor: Colors.white,
+            bodyColor: colors.textPrimary,
+            displayColor: colors.textPrimary,
           ),
     );
     final sidebar = Theme(
       data: theme,
       child: Material(
-        color: WorkspacePalette.ink,
+        color: WorkspacePalette.sidebarBackground(colors),
         child: SafeArea(
           right: false,
           child: Column(
@@ -158,7 +147,7 @@ class _ConversationDrawerState extends State<ConversationDrawer> {
                   ),
                 ),
               ),
-              const Divider(height: 1, color: WorkspacePalette.sidebarLine),
+              Divider(height: 1, color: colors.borderSubtle),
               _profile(),
             ],
           ),
@@ -169,7 +158,7 @@ class _ConversationDrawerState extends State<ConversationDrawer> {
     if (!widget.isModal) return sidebar;
     return Drawer(
       width: 316,
-      backgroundColor: WorkspacePalette.ink,
+      backgroundColor: WorkspacePalette.sidebarBackground(colors),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.horizontal(right: Radius.circular(22)),
       ),
@@ -178,6 +167,7 @@ class _ConversationDrawerState extends State<ConversationDrawer> {
   }
 
   Widget _workspaceControls() {
+    final colors = context.colors;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
       child: Column(
@@ -187,13 +177,13 @@ class _ConversationDrawerState extends State<ConversationDrawer> {
             children: [
               const ChatBrandMark(),
               const SizedBox(width: 10),
-              const Expanded(
+              Expanded(
                 child: Text(
                   'Nexora AI',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: Colors.white,
+                    color: colors.textPrimary,
                     fontSize: 19,
                     fontWeight: FontWeight.w800,
                     letterSpacing: -.5,
@@ -213,8 +203,8 @@ class _ConversationDrawerState extends State<ConversationDrawer> {
             icon: const Icon(Icons.add_rounded, size: 20),
             label: const Text('New chat'),
             style: FilledButton.styleFrom(
-              backgroundColor: WorkspacePalette.mint,
-              foregroundColor: WorkspacePalette.ink,
+              backgroundColor: colors.button,
+              foregroundColor: colors.textPrimary,
               alignment: AlignmentDirectional.centerStart,
               minimumSize: const Size.fromHeight(48),
               shape: RoundedRectangleBorder(
@@ -225,33 +215,33 @@ class _ConversationDrawerState extends State<ConversationDrawer> {
           TextField(
             controller: _search,
             onChanged: (_) => setState(() {}),
-            cursorColor: WorkspacePalette.mint,
-            style: const TextStyle(color: Colors.white, fontSize: 14),
+            cursorColor: colors.textPrimary,
+            style: TextStyle(color: colors.textPrimary, fontSize: 14),
             decoration: InputDecoration(
               hintText: 'Search chats',
-              hintStyle: const TextStyle(color: WorkspacePalette.sidebarMuted),
-              prefixIcon: const Icon(Icons.search_rounded,
-                  size: 20, color: WorkspacePalette.sidebarMuted),
+              hintStyle: TextStyle(color: colors.textSecondary),
+              prefixIcon: Icon(Icons.search_rounded,
+                  size: 20, color: colors.textSecondary),
               suffixIcon: _search.text.isEmpty
                   ? null
                   : IconButton(
                       tooltip: 'Clear search',
                       onPressed: () => setState(_search.clear),
-                      icon: const Icon(Icons.close_rounded,
-                          size: 20, color: WorkspacePalette.sidebarMuted),
+                      icon: Icon(Icons.close_rounded,
+                          size: 20, color: colors.textSecondary),
                     ),
-              fillColor: const Color(0xFF1D352E),
+              fillColor: colors.card,
               filled: true,
               contentPadding: const EdgeInsets.symmetric(vertical: 12),
-              enabledBorder: _searchBorder(WorkspacePalette.sidebarLine),
-              focusedBorder: _searchBorder(WorkspacePalette.mint),
+              enabledBorder: _searchBorder(colors.border),
+              focusedBorder: _searchBorder(colors.info),
             ),
           ),
           const SizedBox(height: 12),
           _navigation('Documents', Icons.folder_open_outlined, '/documents'),
           _navigation('Memory', Icons.hub_outlined, '/memory'),
           const SizedBox(height: 8),
-          const Divider(height: 1, color: WorkspacePalette.sidebarLine),
+          Divider(height: 1, color: colors.borderSubtle),
         ],
       ),
     );
@@ -263,20 +253,22 @@ class _ConversationDrawerState extends State<ConversationDrawer> {
       );
 
   Widget _navigation(String label, IconData icon, String route) {
+    final colors = context.colors;
     return ListTile(
       minTileHeight: 48,
       minLeadingWidth: 20,
       horizontalTitleGap: 12,
       contentPadding: const EdgeInsets.symmetric(horizontal: 12),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      leading: Icon(icon, size: 20, color: WorkspacePalette.sidebarMuted),
+      leading: Icon(icon, size: 20, color: colors.textSecondary),
       title: Text(label,
-          style: const TextStyle(color: Colors.white, fontSize: 14)),
+          style: TextStyle(color: colors.textPrimary, fontSize: 14)),
       onTap: () => _open(route),
     );
   }
 
   List<Widget> _history(ConversationState state) {
+    final colors = context.colors;
     final loaded = state is ConversationLoaded
         ? state.copyWith(searchQuery: _search.text.trim())
         : null;
@@ -298,7 +290,7 @@ class _ConversationDrawerState extends State<ConversationDrawer> {
               child: switch (state) {
                 ConversationInitial() ||
                 ConversationLoading() =>
-                  const CircularProgressIndicator(color: WorkspacePalette.mint),
+                  CircularProgressIndicator(color: colors.textPrimary),
                 ConversationError() => TextButton(
                     onPressed: () => context
                         .read<ConversationBloc>()
@@ -311,7 +303,7 @@ class _ConversationDrawerState extends State<ConversationDrawer> {
                         : 'No matching chats',
                     textAlign: TextAlign.center,
                     style:
-                        const TextStyle(color: WorkspacePalette.sidebarMuted),
+                        TextStyle(color: colors.textSecondary),
                   ),
               },
             ),
@@ -330,8 +322,8 @@ class _ConversationDrawerState extends State<ConversationDrawer> {
                       header: true,
                       child: Text(
                         label,
-                        style: const TextStyle(
-                          color: WorkspacePalette.sidebarMuted,
+                        style: TextStyle(
+                          color: colors.textSecondary,
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
                         ),
@@ -349,6 +341,7 @@ class _ConversationDrawerState extends State<ConversationDrawer> {
   }
 
   Widget _conversationTile(ConversationEntity chat, {required bool selected}) {
+    final colors = context.colors;
     return Dismissible(
       key: ValueKey(chat.id),
       direction: DismissDirection.endToStart,
@@ -356,10 +349,10 @@ class _ConversationDrawerState extends State<ConversationDrawer> {
         alignment: AlignmentDirectional.centerEnd,
         padding: const EdgeInsetsDirectional.only(end: 16),
         decoration: BoxDecoration(
-          color: const Color(0xFF8D2F3A),
+          color: colors.dangerFill,
           borderRadius: BorderRadius.circular(10),
         ),
-        child: const Icon(Icons.delete_outline_rounded, color: Colors.white),
+        child: Icon(Icons.delete_outline_rounded, color: colors.textPrimary),
       ),
       confirmDismiss: (_) async {
         await _confirmDelete(chat);
@@ -372,21 +365,20 @@ class _ConversationDrawerState extends State<ConversationDrawer> {
         contentPadding: const EdgeInsetsDirectional.only(start: 12, end: 2),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         selected: selected,
-        selectedTileColor: const Color(0xFF29483C),
+        selectedTileColor: colors.accentSurface,
         leading: Icon(
           chat.isPinned
               ? Icons.push_pin_outlined
               : Icons.chat_bubble_outline_rounded,
           size: 18,
-          color:
-              selected ? WorkspacePalette.mint : WorkspacePalette.sidebarMuted,
+          color: selected ? colors.info : colors.textSecondary,
         ),
         title: Text(
           chat.title,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
-            color: selected ? WorkspacePalette.mint : Colors.white,
+            color: colors.textPrimary,
             fontSize: 14,
             fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
           ),
@@ -406,13 +398,13 @@ class _ConversationDrawerState extends State<ConversationDrawer> {
             ),
             icon: DecoratedBox(
               decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: .07),
+                color: colors.textPrimary.withValues(alpha: .07),
                 borderRadius: BorderRadius.circular(8),
               ),
-              child: const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
                 child: Icon(Icons.more_horiz_rounded,
-                    size: 19, color: WorkspacePalette.sidebarMuted),
+                    size: 19, color: colors.textSecondary),
               ),
             ),
             onSelected: (action) {
@@ -456,7 +448,7 @@ class _ConversationDrawerState extends State<ConversationDrawer> {
         child: Builder(
           builder: (context) {
             final color = action == _ConversationAction.delete
-                ? _deleteColor(context.colors)
+                ? context.colors.error
                 : context.colors.textPrimary;
             return Row(
               children: [
@@ -471,6 +463,7 @@ class _ConversationDrawerState extends State<ConversationDrawer> {
 
   Widget _profile() => BlocBuilder<AuthBloc, AuthState>(
         builder: (context, state) {
+          final colors = context.colors;
           final user = state is Authenticated ? state.user : null;
           final name = user?.username ?? 'Sign in';
           final route = user == null ? '/login' : '/settings';
@@ -484,16 +477,16 @@ class _ConversationDrawerState extends State<ConversationDrawer> {
               contentPadding:
                   const EdgeInsetsDirectional.only(start: 8, end: 0),
               leading: CircleAvatar(
-                backgroundColor: WorkspacePalette.mint,
-                foregroundColor: WorkspacePalette.ink,
+                backgroundColor: colors.button,
+                foregroundColor: colors.textPrimary,
                 child: Text(name.characters.firstOrNull?.toUpperCase() ?? '?'),
               ),
               title: Text(
                 name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                    color: Colors.white,
+                style: TextStyle(
+                    color: colors.textPrimary,
                     fontSize: 14,
                     fontWeight: FontWeight.w700),
               ),
@@ -503,13 +496,13 @@ class _ConversationDrawerState extends State<ConversationDrawer> {
                       user.email,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                          color: WorkspacePalette.sidebarMuted, fontSize: 12),
+                      style: TextStyle(
+                          color: colors.textSecondary, fontSize: 12),
                     ),
               trailing: IconButton(
                 tooltip: 'Settings',
-                icon: const Icon(Icons.settings_outlined,
-                    color: WorkspacePalette.sidebarMuted),
+                icon: Icon(Icons.settings_outlined,
+                    color: colors.textSecondary),
                 onPressed: () => _open('/settings'),
               ),
               onTap: () => _open(route),

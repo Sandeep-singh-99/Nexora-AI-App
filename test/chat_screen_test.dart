@@ -118,6 +118,9 @@ void main() {
 
     expect(find.text('Nexora AI'), findsOneWidget);
     final search = find.widgetWithText(TextField, 'Search chats');
+    final searchField = tester.widget<TextField>(search);
+    expect(searchField.decoration!.fillColor, AppColors.light.card);
+    expect(searchField.style!.color, AppColors.light.textPrimary);
     await tester.enterText(search, 'project');
     await tester.pumpAndSettle();
     expect(find.text('Project plan'), findsOneWidget);

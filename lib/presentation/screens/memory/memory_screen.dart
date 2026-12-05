@@ -70,8 +70,8 @@ class _MemoryScreenState extends State<MemoryScreen> {
           ),
           FilledButton(
             style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.error,
-              foregroundColor: Theme.of(context).colorScheme.onError,
+              backgroundColor: context.colors.dangerFill,
+              foregroundColor: context.colors.textPrimary,
             ),
             onPressed: () => Navigator.pop(context, true),
             child: const Text('Delete memory'),
@@ -91,10 +91,6 @@ class _MemoryScreenState extends State<MemoryScreen> {
     final accent = WorkspacePalette.accent(colors);
     final isGraph = _view == _MemoryView.graph;
     final screenTheme = Theme.of(context).copyWith(
-      colorScheme: Theme.of(context).colorScheme.copyWith(
-            primary: accent,
-            onPrimary: WorkspacePalette.onAccent(colors),
-          ),
       inputDecorationTheme: Theme.of(context).inputDecorationTheme.copyWith(
             fillColor: colors.card,
             hintStyle: TextStyle(color: colors.textSecondary),
@@ -142,6 +138,10 @@ class _MemoryScreenState extends State<MemoryScreen> {
                         MediaQuery.textScalerOf(context).scale(14) > 22) {
                       return IconButton.filled(
                         tooltip: 'Add memory',
+                        style: IconButton.styleFrom(
+                          backgroundColor: colors.button,
+                          foregroundColor: colors.textPrimary,
+                        ),
                         onPressed: onPressed,
                         icon: const Icon(Icons.add_rounded),
                       );
@@ -472,18 +472,19 @@ class _MemoryOverview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     final memoryCount = state?.memories.length;
     final nodeCount = state?.graph?.nodes.length;
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(22),
       child: ColoredBox(
-        color: WorkspacePalette.ink,
+        color: WorkspacePalette.sidebarBackground(colors),
         child: Stack(
           children: [
-            const Positioned.fill(
+            Positioned.fill(
               child: IgnorePointer(
-                child: CustomPaint(painter: _MemoryOrbits()),
+                child: CustomPaint(painter: _MemoryOrbits(colors.textSecondary)),
               ),
             ),
             Padding(
@@ -493,15 +494,15 @@ class _MemoryOverview extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   if (!compact) ...[
-                    const DecoratedBox(
+                    DecoratedBox(
                       decoration: BoxDecoration(
-                        color: WorkspacePalette.mint,
-                        borderRadius: BorderRadius.all(Radius.circular(11)),
+                        color: colors.button,
+                        borderRadius: const BorderRadius.all(Radius.circular(11)),
                       ),
                       child: SizedBox.square(
                         dimension: 40,
                         child: Icon(Icons.bookmarks_outlined,
-                            color: WorkspacePalette.ink, size: 21),
+                            color: colors.textPrimary, size: 21),
                       ),
                     ),
                     const SizedBox(height: 14),
@@ -511,7 +512,7 @@ class _MemoryOverview extends StatelessWidget {
                     child: Text(
                       'What Nexora remembers',
                       style: TextStyle(
-                        color: Colors.white,
+                        color: colors.textPrimary,
                         fontSize: compact ? 24 : 29,
                         height: 1.12,
                         letterSpacing: -.7,
@@ -522,10 +523,10 @@ class _MemoryOverview extends StatelessWidget {
                   const SizedBox(height: 8),
                   ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 450),
-                    child: const Text(
+                    child: Text(
                       'Manage the facts and preferences Nexora uses across chats.',
                       style: TextStyle(
-                        color: WorkspacePalette.sidebarMuted,
+                        color: colors.textSecondary,
                         fontSize: 14,
                         height: 1.45,
                       ),
@@ -538,10 +539,11 @@ class _MemoryOverview extends StatelessWidget {
                       runSpacing: 6,
                       children: [
                         _count(Icons.bookmark_outline_rounded,
-                            '$memoryCount saved'),
+                            '$memoryCount saved', colors.textSecondary),
                         if (nodeCount != null)
                           _count(Icons.hub_outlined,
-                              '$nodeCount ${nodeCount == 1 ? 'graph node' : 'graph nodes'}'),
+                              '$nodeCount ${nodeCount == 1 ? 'graph node' : 'graph nodes'}',
+                              colors.textSecondary),
                       ],
                     ),
                   ],
@@ -554,15 +556,15 @@ class _MemoryOverview extends StatelessWidget {
     );
   }
 
-  Widget _count(IconData icon, String label) => Row(
+  Widget _count(IconData icon, String label, Color color) => Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 16, color: WorkspacePalette.mint),
+          Icon(icon, size: 16, color: color),
           const SizedBox(width: 5),
           Text(
             label,
-            style: const TextStyle(
-              color: WorkspacePalette.mint,
+            style: TextStyle(
+              color: color,
               fontSize: 13,
               fontWeight: FontWeight.w600,
             ),
@@ -572,7 +574,9 @@ class _MemoryOverview extends StatelessWidget {
 }
 
 class _MemoryOrbits extends CustomPainter {
-  const _MemoryOrbits();
+  const _MemoryOrbits(this.color);
+
+  final Color color;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -580,7 +584,7 @@ class _MemoryOrbits extends CustomPainter {
         Offset(size.width - (size.width >= 620 ? 110 : 12), size.height * .48);
     final detail = size.width >= 620;
     final paint = Paint()
-      ..color = WorkspacePalette.mint.withValues(alpha: detail ? .20 : .10)
+      ..color = color.withValues(alpha: detail ? .20 : .10)
       ..style = PaintingStyle.stroke;
     for (final radius in [40.0, 64.0, 90.0, 116.0]) {
       canvas.drawCircle(center, radius, paint);
@@ -597,7 +601,7 @@ class _MemoryOrbits extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_MemoryOrbits oldDelegate) => false;
+  bool shouldRepaint(_MemoryOrbits oldDelegate) => color != oldDelegate.color;
 }
 
 class _MemoryCard extends StatelessWidget {
@@ -613,7 +617,7 @@ class _MemoryCard extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: colors.card,
-        border: Border.all(color: colors.border),
+        border: Border.all(color: colors.borderSubtle),
         borderRadius: BorderRadius.circular(16),
       ),
       child: Padding(
@@ -701,7 +705,7 @@ class _MemoryNotice extends StatelessWidget {
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
         color: colors.card,
-        border: Border.all(color: colors.border),
+        border: Border.all(color: colors.borderSubtle),
         borderRadius: BorderRadius.circular(16),
       ),
       child: Column(

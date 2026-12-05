@@ -34,14 +34,14 @@ class AppButton extends StatelessWidget {
       if (onPressed == null && !isLoading) return colors.borderSubtle;
       switch (variant) {
         case ButtonVariant.primary:
-          return colors.primary;
+          return colors.button;
         case ButtonVariant.secondary:
           return colors.surface;
         case ButtonVariant.outline:
         case ButtonVariant.text:
           return Colors.transparent;
         case ButtonVariant.danger:
-          return colors.error;
+          return colors.dangerFill;
       }
     }
 
@@ -49,9 +49,7 @@ class AppButton extends StatelessWidget {
       if (onPressed == null && !isLoading) return colors.textMuted;
       switch (variant) {
         case ButtonVariant.primary:
-          return colors.onPrimary;
         case ButtonVariant.danger:
-          return Colors.white;
         case ButtonVariant.secondary:
         case ButtonVariant.text:
         case ButtonVariant.outline:

@@ -54,13 +54,13 @@ class _ForgotPasswordDialogState extends State<ForgotPasswordDialog> {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
                     content: Row(
-                      children: const [
-                        Icon(Icons.check_circle_outline_rounded, color: Colors.white, size: 20),
-                        SizedBox(width: 10),
-                        Expanded(child: Text('Reset link sent! Check your inbox.')),
+                      children: [
+                        Icon(Icons.check_circle_outline_rounded, color: colors.success, size: 20),
+                        const SizedBox(width: 10),
+                        const Expanded(child: Text('Reset link sent! Check your inbox.')),
                       ],
                     ),
-                    backgroundColor: colors.success,
+                    backgroundColor: colors.successFill,
                     behavior: SnackBarBehavior.floating,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
@@ -150,7 +150,7 @@ class _ForgotPasswordDialogState extends State<ForgotPasswordDialog> {
                         color: colors.surface,
                         borderRadius: BorderRadius.circular(14),
                         border: Border.all(
-                          color: _emailHasFocus ? colors.primary.withValues(alpha: 0.45) : colors.border,
+                          color: _emailHasFocus ? colors.info : colors.border,
                           width: _emailHasFocus ? 1.5 : 1.0,
                         ),
                       ),
@@ -215,8 +215,8 @@ class _ForgotPasswordDialogState extends State<ForgotPasswordDialog> {
                             height: 46,
                             child: ElevatedButton(
                               style: ElevatedButton.styleFrom(
-                                backgroundColor: colors.primary,
-                                foregroundColor: colors.onPrimary,
+                                backgroundColor: colors.button,
+                                foregroundColor: colors.textPrimary,
                                 elevation: 0,
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(12),
@@ -238,7 +238,7 @@ class _ForgotPasswordDialogState extends State<ForgotPasswordDialog> {
                                       height: 18,
                                       child: CircularProgressIndicator(
                                         strokeWidth: 2,
-                                        valueColor: AlwaysStoppedAnimation<Color>(colors.onPrimary),
+                                        valueColor: AlwaysStoppedAnimation<Color>(colors.textPrimary),
                                       ),
                                     )
                                   : const Text(

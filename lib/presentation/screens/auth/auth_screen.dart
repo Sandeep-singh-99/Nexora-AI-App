@@ -80,15 +80,11 @@ class _AuthScreenState extends State<AuthScreen> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final background =
-        colors.isDark ? const Color(0xFF12191A) : const Color(0xFFF7F8F4);
-    final accent =
-        colors.isDark ? const Color(0xFFAAF1CF) : const Color(0xFF165D47);
-    final onAccent = colors.isDark ? const Color(0xFF10241D) : Colors.white;
+    final accent = colors.info;
     final isRegister = widget.isRegister;
 
     return Scaffold(
-      backgroundColor: background,
+      backgroundColor: colors.background,
       body: SafeArea(
         child: BlocConsumer<AuthBloc, AuthState>(
           listener: (context, state) {
@@ -164,12 +160,11 @@ class _AuthScreenState extends State<AuthScreen> {
                             child: _buildForm(
                               colors,
                               accent,
-                              onAccent,
                               isLoading: state is AuthLoading,
                             ),
                           ),
                           const SizedBox(height: 16),
-                          Divider(color: colors.border),
+                          Divider(color: colors.borderSubtle),
                           Wrap(
                             crossAxisAlignment: WrapCrossAlignment.center,
                             spacing: 4,
@@ -232,8 +227,7 @@ class _AuthScreenState extends State<AuthScreen> {
 
   Widget _buildForm(
     AppColors colors,
-    Color accent,
-    Color onAccent, {
+    Color accent, {
     required bool isLoading,
   }) {
     final isRegister = widget.isRegister;
@@ -353,8 +347,8 @@ class _AuthScreenState extends State<AuthScreen> {
           FilledButton(
             onPressed: isLoading ? null : _submit,
             style: FilledButton.styleFrom(
-              backgroundColor: accent,
-              foregroundColor: onAccent,
+              backgroundColor: colors.primary,
+              foregroundColor: colors.onPrimary,
               disabledBackgroundColor: colors.surface,
               disabledForegroundColor: colors.textSecondary,
               minimumSize: const Size(48, 54),
@@ -461,8 +455,7 @@ class _AuthScreenState extends State<AuthScreen> {
         fillColor: colors.card,
         contentPadding:
             const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-        enabledBorder: border(
-            colors.isDark ? const Color(0xFF657271) : const Color(0xFF818B86)),
+        enabledBorder: border(colors.border),
         focusedBorder: border(accent, 2),
         errorBorder: border(colors.error),
         focusedErrorBorder: border(colors.error, 2),

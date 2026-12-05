@@ -238,8 +238,8 @@ class _MainChatScreenState extends State<MainChatScreen> {
 
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: colors.card,
-        border: Border(bottom: BorderSide(color: colors.border)),
+        color: colors.background,
+        border: Border(bottom: BorderSide(color: colors.borderSubtle)),
       ),
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 68),

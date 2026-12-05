@@ -58,7 +58,7 @@ class ChatInputBar extends StatelessWidget {
                 boxShadow: [
                   if (!colors.isDark)
                     const BoxShadow(
-                      color: Color(0x10102421),
+                      color: Color(0x10000000),
                       blurRadius: 22,
                       offset: Offset(0, 7),
                     ),
@@ -158,10 +158,9 @@ class ChatInputBar extends StatelessWidget {
                                 : 'Send message',
                             style: IconButton.styleFrom(
                               backgroundColor:
-                                  isStreaming ? colors.error : accent,
-                              foregroundColor: isStreaming
-                                  ? Colors.white
-                                  : WorkspacePalette.onAccent(colors),
+                                  isStreaming ? colors.dangerFill : colors.primary,
+                              foregroundColor:
+                                  isStreaming ? colors.textPrimary : colors.onPrimary,
                               minimumSize: const Size.square(48),
                               shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(14)),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../core/di/injection.dart';
 import '../presentation/blocs/artifacts/artifact_bloc.dart';
@@ -72,6 +73,18 @@ class _NexoraAppState extends State<NexoraApp> {
             darkTheme: AppTheme.darkTheme,
             themeMode: settings.themeMode,
             routerConfig: _appRouter.router,
+            builder: (context, child) {
+              final overlay = context.colors.isDark
+                  ? SystemUiOverlayStyle.light
+                  : SystemUiOverlayStyle.dark;
+              return AnnotatedRegion<SystemUiOverlayStyle>(
+                value: overlay.copyWith(
+                  statusBarColor: Colors.transparent,
+                  systemNavigationBarColor: Colors.transparent,
+                ),
+                child: child!,
+              );
+            },
           );
         },
       ),

@@ -125,7 +125,7 @@ class MessageBubble extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
               decoration: isUser
                   ? BoxDecoration(
-                      color: WorkspacePalette.tint(colors),
+                      color: colors.userBubble,
                       borderRadius: const BorderRadius.only(
                         topLeft: Radius.circular(18),
                         topRight: Radius.circular(18),
@@ -265,6 +265,7 @@ class MessageBubble extends StatelessWidget {
       data: message.content,
       selectable: true,
       styleSheet: MarkdownStyleSheet(
+        a: TextStyle(color: colors.info, decoration: TextDecoration.underline),
         p: TextStyle(
           color: textColor,
           fontSize: 15,
@@ -402,7 +403,15 @@ class CodeBlockBuilder extends MarkdownElementBuilder {
               child: HighlightView(
                 code,
                 language: language.isNotEmpty ? language : 'plaintext',
-                theme: colors.isDark ? atomOneDarkTheme : atomOneLightTheme,
+                theme: {
+                  ...(colors.isDark ? atomOneDarkTheme : atomOneLightTheme),
+                  'root': TextStyle(
+                    color: colors.textPrimary,
+                    backgroundColor: colors.surface,
+                  ),
+                  'comment': TextStyle(color: colors.textMuted, fontStyle: FontStyle.italic),
+                  'quote': TextStyle(color: colors.textMuted, fontStyle: FontStyle.italic),
+                },
                 textStyle: const TextStyle(
                   fontFamily: 'monospace',
                   fontSize: 12,

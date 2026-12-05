@@ -107,10 +107,12 @@ class ChatWelcome extends StatelessWidget {
                             color: colors.card,
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(16),
-                              side: BorderSide(color: colors.border),
+                              side: BorderSide(color: colors.borderSubtle),
                             ),
                             clipBehavior: Clip.antiAlias,
                             child: InkWell(
+                              focusColor: accent.withValues(alpha: .16),
+                              hoverColor: accent.withValues(alpha: .06),
                               onTap: () => onPromptTap(prompt.prompt),
                               child: Padding(
                                 padding: EdgeInsets.symmetric(

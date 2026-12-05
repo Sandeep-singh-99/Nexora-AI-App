@@ -8,38 +8,38 @@ class ColorPalette {
 
   static AppColors of(BuildContext context) => AppColors.of(context);
 
-  // Solid, clean backgrounds (zero purple, zero neon)
-  static const Color obsidianBackground = Color(0xFF0E1116);
-  static const Color elevatedSurface = Color(0xFF161920);
-  static const Color elevatedCard = Color(0xFF1B1E26);
-  static const Color elevatedCardHover = Color(0xFF242833);
-  static const Color subtleBorder = Color(0xFF282C37);
-  static const Color lighterBorder = Color(0xFF323745);
+  // Neutral backgrounds
+  static const Color obsidianBackground = Color(0xFF1C1E23);
+  static const Color elevatedSurface = Color(0xFF23262D);
+  static const Color elevatedCard = Color(0xFF292D35);
+  static const Color elevatedCardHover = Color(0xFF323741);
+  static const Color subtleBorder = Color(0xFF7D8796);
+  static const Color lighterBorder = Color(0xFF808080);
 
   // Text colors
-  static const Color textPrimary = Color(0xFFF8FAFC);
-  static const Color textSecondary = Color(0xFF94A3B8);
-  static const Color textMuted = Color(0xFF64748B);
+  static const Color textPrimary = Color(0xFFF0F3F8);
+  static const Color textSecondary = Color(0xFFCED6E2);
+  static const Color textMuted = Color(0xFFACB7C7);
 
-  // Clean, neutral accents (replaces fancy neon violet/indigo/cyan)
-  static const Color indigoAccent = Color(0xFF3B82F6); // Clean neutral slate blue
-  static const Color violetAccent = Color(0xFF64748B); // Clean slate gray
-  static const Color emeraldAccent = Color(0xFF22C55E); // Clean emerald
-  static const Color amberAccent = Color(0xFFF59E0B); // Clean amber
-  static const Color cyanAccent = Color(0xFF0284C7); // Clean sky blue
-  static const Color roseAccent = Color(0xFFE11D48); // Clean rose/red
+  // Accent swatches in settings
+  static const Color indigoAccent = Color(0xFFA7C8F5); // Clean neutral slate blue
+  static const Color violetAccent = Color(0xFFA8A8A8); // Clean slate gray
+  static const Color emeraldAccent = Color(0xFF8AD7A3); // Clean emerald
+  static const Color amberAccent = Color(0xFFF2C476); // Clean amber
+  static const Color cyanAccent = Color(0xFF81CBD9); // Clean sky blue
+  static const Color roseAccent = Color(0xFFD987A1); // Clean rose/red
 
   // Status colors
-  static const Color success = Color(0xFF22C55E);
-  static const Color warning = Color(0xFFF59E0B);
-  static const Color error = Color(0xFFEF4444);
-  static const Color info = Color(0xFF3B82F6);
+  static const Color success = Color(0xFF8AD7A3);
+  static const Color warning = Color(0xFFF2C476);
+  static const Color error = Color(0xFFFFA6A6);
+  static const Color info = Color(0xFFA7C8F5);
 
   // Bubble colors
-  static const Color userBubble = Color(0xFF242833);
-  static const Color aiBubble = Color(0xFF161920);
+  static const Color userBubble = Color(0xFF333A46);
+  static const Color aiBubble = Color(0xFF1C1E23);
 
   // Clean overlays
-  static Color glassBackground = const Color(0xFF161920);
-  static Color glassBorder = const Color(0xFF282C37);
+  static Color glassBackground = const Color(0xFF23262D);
+  static Color glassBorder = const Color(0xFF7D8796);
 }

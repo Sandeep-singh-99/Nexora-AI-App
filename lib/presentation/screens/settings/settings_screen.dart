@@ -101,14 +101,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
       SnackBar(
         content: Row(
           children: [
-            Icon(Icons.check_circle_rounded, color: colors.onPrimary, size: 18),
+            Icon(Icons.check_circle_rounded, color: colors.success, size: 18),
             const SizedBox(width: 8),
             const Expanded(
               child: Text('BYOK Keys saved securely to hardware storage!'),
             ),
           ],
         ),
-        backgroundColor: colors.success,
+        backgroundColor: colors.successFill,
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       ),
@@ -176,8 +176,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             FilledButton(
               style: FilledButton.styleFrom(
-                backgroundColor: colors.error,
-                foregroundColor: Colors.white,
+                backgroundColor: colors.dangerFill,
+                foregroundColor: colors.textPrimary,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
               ),
               onPressed: () {
@@ -187,7 +187,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
                     content: const Text('All conversation threads cleared.'),
-                    backgroundColor: colors.error,
+                    backgroundColor: colors.dangerFill,
                     behavior: SnackBarBehavior.floating,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                   ),
@@ -226,8 +226,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             FilledButton(
               style: FilledButton.styleFrom(
-                backgroundColor: colors.error,
-                foregroundColor: Colors.white,
+                backgroundColor: colors.dangerFill,
+                foregroundColor: colors.textPrimary,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
               ),
               onPressed: () {
@@ -296,8 +296,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             FilledButton(
               style: FilledButton.styleFrom(
-                backgroundColor: colors.primary,
-                foregroundColor: colors.onPrimary,
+                backgroundColor: colors.button,
+                foregroundColor: colors.textPrimary,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
               ),
               onPressed: () {
@@ -305,7 +305,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
                     content: const Text('Chat bundle exported successfully!'),
-                    backgroundColor: colors.success,
+                    backgroundColor: colors.successFill,
                     behavior: SnackBarBehavior.floating,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                   ),
@@ -411,7 +411,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               AppButton(
                 text: 'Sign Out',
                 variant: ButtonVariant.danger,
-                icon: const Icon(Icons.logout_rounded, size: 16, color: Colors.white),
+                icon: Icon(Icons.logout_rounded, size: 16, color: colors.textPrimary),
                 onPressed: () => _showSignOutDialog(context, colors),
               ),
 
@@ -435,7 +435,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           decoration: BoxDecoration(
             color: colors.card,
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: colors.border),
+            border: Border.all(color: colors.borderSubtle),
             boxShadow: [
               BoxShadow(
                 color: Colors.black.withValues(alpha: 0.02),
@@ -450,13 +450,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 children: [
                   CircleAvatar(
                     radius: 26,
-                    backgroundColor: colors.primary,
+                    backgroundColor: colors.button,
                     child: Text(
                       isAuthenticated
                           ? (user!.username.isNotEmpty ? user.username[0].toUpperCase() : 'U')
                           : 'G',
                       style: TextStyle(
-                        color: colors.onPrimary,
+                        color: colors.textPrimary,
                         fontSize: 20,
                         fontWeight: FontWeight.w700,
                       ),
@@ -668,7 +668,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       decoration: BoxDecoration(
         color: colors.card,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: colors.border),
+        border: Border.all(color: colors.borderSubtle),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -757,7 +757,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     color: isSelected ? colors.surface : Colors.transparent,
                     borderRadius: BorderRadius.circular(20),
                     border: Border.all(
-                      color: isSelected ? colors.primary : colors.border,
+                      color: isSelected ? colors.info : colors.border,
                       width: isSelected ? 1.5 : 1,
                     ),
                   ),
@@ -828,7 +828,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       decoration: BoxDecoration(
         color: colors.card,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: colors.border),
+        border: Border.all(color: colors.borderSubtle),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1056,7 +1056,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               contentPadding: const EdgeInsets.all(12),
               border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: colors.border)),
               enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: colors.border)),
-              focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: colors.primary, width: 1.2)),
+              focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: colors.info, width: 1.2)),
             ),
           ),
 
@@ -1122,8 +1122,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               Expanded(
                 child: FilledButton(
                   style: FilledButton.styleFrom(
-                    backgroundColor: colors.primary,
-                    foregroundColor: colors.onPrimary,
+                    backgroundColor: colors.button,
+                    foregroundColor: colors.textPrimary,
                     padding: const EdgeInsets.symmetric(vertical: 12),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                   ),
@@ -1147,7 +1147,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       decoration: BoxDecoration(
         color: colors.card,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: colors.border),
+        border: Border.all(color: colors.borderSubtle),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1272,7 +1272,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       decoration: BoxDecoration(
         color: colors.card,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: colors.border),
+        border: Border.all(color: colors.borderSubtle),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1292,7 +1292,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
                     content: const Text('Backend endpoint updated successfully!'),
-                    backgroundColor: colors.success,
+                    backgroundColor: colors.successFill,
                     behavior: SnackBarBehavior.floating,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                   ),
@@ -1328,7 +1328,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       decoration: BoxDecoration(
         color: colors.card,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: colors.border),
+        border: Border.all(color: colors.borderSubtle),
       ),
       child: Column(
         children: [
@@ -1363,7 +1363,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       decoration: BoxDecoration(
         color: colors.card,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: colors.border),
+        border: Border.all(color: colors.borderSubtle),
       ),
       child: Column(
         children: [
@@ -1377,7 +1377,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Center(
-                  child: Icon(Icons.auto_awesome, color: colors.onPrimary, size: 18),
+                  child: Icon(Icons.auto_awesome, color: colors.textPrimary, size: 18),
                 ),
               ),
               const SizedBox(width: 12),
@@ -1461,7 +1461,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         Switch.adaptive(
           value: value,
-          activeTrackColor: colors.primary,
+          activeTrackColor: colors.info,
           onChanged: (v) {
             HapticUtils.selectionClick();
             onChanged(v);
@@ -1488,10 +1488,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 12),
         decoration: BoxDecoration(
-          color: isSelected ? colors.primary : colors.surface,
+          color: isSelected ? colors.accentSurface : colors.surface,
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
-            color: isSelected ? colors.primary : colors.border,
+            color: isSelected ? colors.info : colors.border,
             width: 1,
           ),
         ),
@@ -1500,13 +1500,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
             Icon(
               icon,
               size: 20,
-              color: isSelected ? colors.onPrimary : colors.textSecondary,
+              color: isSelected ? colors.info : colors.textSecondary,
             ),
             const SizedBox(height: 6),
             Text(
               title,
               style: TextStyle(
-                color: isSelected ? colors.onPrimary : colors.textPrimary,
+                color: colors.textPrimary,
                 fontSize: 12,
                 fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
               ),

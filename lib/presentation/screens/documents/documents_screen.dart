@@ -160,7 +160,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
                 content: Text(state.message),
-                backgroundColor: colors.error,
+                backgroundColor: colors.dangerFill,
               ),
             );
           }
@@ -212,7 +212,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                       children: [
                         AppButton(
                           text: 'Upload File',
-                          icon: Icon(Icons.upload_file, size: 16, color: colors.onPrimary),
+                          icon: Icon(Icons.upload_file, size: 16, color: colors.textPrimary),
                           onPressed: _pickAndUploadFile,
                         ),
                         const SizedBox(width: 12),
@@ -242,7 +242,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                   decoration: BoxDecoration(
                     color: colors.card,
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: colors.border),
+                    border: Border.all(color: colors.borderSubtle),
                   ),
                   child: Row(
                     children: [
