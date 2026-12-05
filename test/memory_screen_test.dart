@@ -23,6 +23,7 @@ class _MemoryRepository extends Fake implements MemoryRepository {
     ),
   ];
   int loads = 0;
+  int graphLoads = 0;
   bool failLoad = false;
 
   @override
@@ -34,8 +35,9 @@ class _MemoryRepository extends Fake implements MemoryRepository {
   }
 
   @override
-  Future<KnowledgeGraphEntity> getKnowledgeGraph() async =>
-      const KnowledgeGraphEntity(
+  Future<KnowledgeGraphEntity> getKnowledgeGraph() async {
+    graphLoads++;
+    return const KnowledgeGraphEntity(
         nodes: [
           GraphNode(id: '1', label: 'Flutter', type: 'topic'),
           GraphNode(id: '2', label: 'Dart', type: 'tool'),
@@ -48,6 +50,7 @@ class _MemoryRepository extends Fake implements MemoryRepository {
           GraphEdge(sourceId: '3', targetId: '4', relationship: 'supports'),
         ],
       );
+  }
 
   @override
   Future<MemoryEntity> createMemory({
@@ -120,13 +123,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(repo.memories.last.category, 'General');
 
-    final card = find.text('Use British English.');
     final scrollView = find.byWidgetPredicate(
       (widget) =>
           widget is Scrollable && widget.axisDirection == AxisDirection.down,
     );
-    await tester.scrollUntilVisible(card, 120, scrollable: scrollView);
-    final delete = find.byTooltip('Delete memory').hitTestable().first;
+    final delete = find.descendant(
+      of: find.byKey(const ValueKey('new')),
+      matching: find.byTooltip('Delete memory'),
+    );
+    await tester.scrollUntilVisible(delete, 120, scrollable: scrollView);
+    await Scrollable.ensureVisible(tester.element(delete), alignment: 0.5);
+    await tester.pumpAndSettle();
     await tester.tap(delete);
     await tester.pumpAndSettle();
     expect(find.text('Delete memory?'), findsOneWidget);
@@ -144,9 +151,13 @@ void main() {
 
   testWidgets('graph fills the tab and keeps node selection and zoom controls',
       (tester) async {
-    await _openMemory(tester, _MemoryRepository(), size: const Size(1024, 850));
+    final repo = _MemoryRepository();
+    await _openMemory(tester, repo, size: const Size(1024, 850));
+    expect(find.text('Prefer Dart examples.'), findsOneWidget);
+    expect(repo.graphLoads, 0);
     await tester.tap(find.text('Graph'));
     await tester.pumpAndSettle();
+    expect(repo.graphLoads, 1);
 
     expect(find.text('What Nexora remembers'), findsNothing);
     expect(find.text('Search memories'), findsNothing);
@@ -191,6 +202,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Add memory'), findsOneWidget);
     expect(find.text('What Nexora remembers'), findsOneWidget);
+    await tester.tap(find.text('Graph'));
+    await tester.pumpAndSettle();
+    expect(repo.graphLoads, 1);
     expect(tester.takeException(), isNull);
   });
 

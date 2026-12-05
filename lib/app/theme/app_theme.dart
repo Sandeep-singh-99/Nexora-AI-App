@@ -6,8 +6,8 @@ export 'app_colors.dart';
 class AppTheme {
   AppTheme._();
 
-  static ThemeData get lightTheme => _theme(AppColors.light);
-  static ThemeData get darkTheme => _theme(AppColors.dark);
+  static final lightTheme = _theme(AppColors.light);
+  static final darkTheme = _theme(AppColors.dark);
 
   static ThemeData _theme(AppColors c) {
     final filledStyle = FilledButton.styleFrom(

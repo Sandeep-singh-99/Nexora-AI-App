@@ -118,6 +118,14 @@ class MockConversationRepository implements ConversationRepository {
   }
 }
 
+class _DelayedHistory extends MockConversationRepository {
+  final requests = <String, Completer<List<MessageEntity>>>{};
+
+  @override
+  Future<List<MessageEntity>> getMessages(String conversationId, {int limit = 100}) =>
+      requests.putIfAbsent(conversationId, Completer<List<MessageEntity>>.new).future;
+}
+
 void main() {
   group('Chat & Conversation Persistence Tests', () {
     late MockChatRepository mockChatRepo;
@@ -135,9 +143,10 @@ void main() {
       convBloc = ConversationBloc(mockConvRepo);
     });
 
-    tearDown(() {
-      chatBloc.close();
-      convBloc.close();
+    tearDown(() async {
+      await chatBloc.close();
+      await convBloc.close();
+      await mockChatRepo.streamController.close();
     });
 
     test('ChatBloc persists user message and assistant message on stream completion', () async {
@@ -155,18 +164,68 @@ void main() {
       expect(mockConvRepo.persistedMessages.first.content, 'Hello AI');
 
       // Emit token and end stream
-      chatBloc.add(const StreamTokenReceived('Hello human!'));
-      chatBloc.add(const StreamEndReceived(conversationId: convId));
+      mockChatRepo.streamController
+        ..add(const SseTokenEvent('Hello '))
+        ..add(const SseTokenEvent('human!'))
+        ..add(const SseEndEvent(conversationId: convId))
+        ..add(const SseEndEvent(conversationId: convId));
 
       await Future.delayed(const Duration(milliseconds: 50));
       expect(mockConvRepo.persistedMessages.length, 2);
       expect(mockConvRepo.persistedMessages[1].role, 'assistant');
       expect(mockConvRepo.persistedMessages[1].content, 'Hello human!');
 
-      // Second end event (e.g. from stream onDone) should NOT save a duplicate
-      chatBloc.add(const StreamEndReceived(conversationId: convId));
-      await Future.delayed(const Duration(milliseconds: 50));
-      expect(mockConvRepo.persistedMessages.length, 2); // Still strictly 2!
+    });
+
+    test('a slow conversation load cannot overwrite the latest selection', () async {
+      final history = _DelayedHistory();
+      final bloc = ChatBloc(chatRepository: mockChatRepo, conversationRepository: history);
+      addTearDown(bloc.close);
+      bloc..add(const LoadMessages('A'))..add(const LoadMessages('B'));
+      await Future<void>.delayed(Duration.zero);
+
+      List<MessageEntity> messages(String id) => [MessageEntity(
+        id: id, conversationId: id, role: 'user', content: id,
+        createdAt: DateTime.utc(2026),
+      )];
+      final loaded = bloc.stream.firstWhere((state) => state is ChatLoaded);
+      history.requests['B']!.complete(messages('B'));
+      await loaded;
+      history.requests['A']!.complete(messages('A'));
+      await Future<void>.delayed(Duration.zero);
+      expect((bloc.state as ChatLoaded).messages.single.conversationId, 'B');
+    });
+
+    testWidgets('tokens batch for 40 ms and stopping flushes the pending tail', (tester) async {
+      final repo = MockChatRepository();
+      final bloc = ChatBloc(chatRepository: repo, conversationRepository: mockConvRepo);
+      addTearDown(() async {
+        await bloc.close();
+        await repo.streamController.close();
+      });
+      bloc.add(const SendMessage(conversationId: 'A', content: 'prompt', model: 'test'));
+      await tester.pump();
+      final contents = <String>[];
+      final updates = bloc.stream.listen((state) {
+        if (state is ChatLoaded) contents.add(state.messages.last.content);
+      });
+      addTearDown(updates.cancel);
+      for (var i = 0; i < 500; i++) {
+        repo.streamController.add(const SseTokenEvent('x'));
+      }
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 39));
+      expect(contents, isEmpty);
+      await tester.pump(const Duration(milliseconds: 1));
+      final body = List.filled(500, 'x').join();
+      expect(contents, [body]);
+
+      repo.streamController.add(const SseTokenEvent(' tail'));
+      await tester.pump();
+      bloc.add(StopGeneration());
+      await tester.pump();
+      expect(contents, [body, '$body tail']);
+      expect((bloc.state as ChatLoaded).isStreaming, isFalse);
     });
 
     test('ChatBloc ResetChat clears all loaded messages', () async {

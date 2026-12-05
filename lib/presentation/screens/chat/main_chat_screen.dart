@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../../app/theme/app_colors.dart';
 import '../../../core/utils/haptic_utils.dart';
 import '../../../domain/entities/conversation_entity.dart';
+import '../../../domain/entities/message_entity.dart';
 import '../../blocs/chat/chat_bloc.dart';
 import '../../blocs/chat/chat_event.dart';
 import '../../blocs/chat/chat_state.dart';
@@ -39,6 +40,7 @@ class _MainChatScreenState extends State<MainChatScreen> {
   bool _sidebarVisible = true;
   bool _wasLoadingChat = false;
   bool _wasStreaming = false;
+  bool _scrollScheduled = false;
 
   @override
   void initState() {
@@ -63,7 +65,10 @@ class _MainChatScreenState extends State<MainChatScreen> {
   }
 
   void _scrollToBottom({bool animate = false}) {
+    if (_scrollScheduled && !animate) return;
+    _scrollScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      _scrollScheduled = false;
       if (!mounted || !_scrollController.hasClients) return;
       final bottom = _scrollController.position.maxScrollExtent;
       if (animate && !MediaQuery.disableAnimationsOf(context)) {
@@ -310,10 +315,19 @@ class _MainChatScreenState extends State<MainChatScreen> {
     final colors = context.colors;
 
     return BlocConsumer<ChatBloc, ChatState>(
+      buildWhen: (previous, current) =>
+          previous is! ChatLoaded ||
+          current is! ChatLoaded ||
+          !previous.isStreaming ||
+          !current.isStreaming ||
+          previous.messages.length != current.messages.length ||
+          previous.messages.lastOrNull?.id != current.messages.lastOrNull?.id ||
+          previous.isQuotaExceeded != current.isQuotaExceeded ||
+          !identical(previous.expandedThinkingMessageIds, current.expandedThinkingMessageIds),
       listener: (context, state) {
         if (state is ChatLoading) _wasLoadingChat = true;
         if (state is! ChatLoaded) return;
-        if ((state.isStreaming && !_showScrollToBottom) || _wasLoadingChat) {
+        if (((state.isStreaming || _wasStreaming) && !_showScrollToBottom) || _wasLoadingChat) {
           _scrollToBottom();
         }
         if (_wasStreaming && !state.isStreaming) {
@@ -372,16 +386,12 @@ class _MainChatScreenState extends State<MainChatScreen> {
                         itemCount: messages.length,
                         itemBuilder: (context, index) {
                           final message = messages[index];
-                          return Center(
-                            child: SizedBox(
-                              width: 800,
-                              child: MessageBubble(
-                                message: message,
-                                isThinkingExpanded:
-                                    chat!.isThinkingExpanded(message.id),
+                          Widget bubble(MessageEntity entry) => MessageBubble(
+                                message: entry,
+                                isThinkingExpanded: chat!.isThinkingExpanded(entry.id),
                                 onToggleThinking: () => context
                                     .read<ChatBloc>()
-                                    .add(ToggleThinkingExpanded(message.id)),
+                                    .add(ToggleThinkingExpanded(entry.id)),
                                 onRegenerate: conversationId == null
                                     ? null
                                     : () => context.read<ChatBloc>().add(
@@ -393,7 +403,24 @@ class _MainChatScreenState extends State<MainChatScreen> {
                                     ArtifactViewerModal.show(context, artifact),
                                 onPromptTap: (prompt) =>
                                     _send(prompt, model, conversationId),
-                              ),
+                              );
+
+                          return Center(
+                            child: SizedBox(
+                              width: 800,
+                              child: message.isStreaming
+                                  ? BlocSelector<ChatBloc, ChatState, MessageEntity>(
+                                      selector: (state) {
+                                        final reply = state is ChatLoaded
+                                            ? state.messages.lastOrNull
+                                            : null;
+                                        return reply != null && reply.id == message.id
+                                            ? reply
+                                            : message;
+                                      },
+                                      builder: (_, reply) => bubble(reply),
+                                    )
+                                  : bubble(message),
                             ),
                           );
                         },

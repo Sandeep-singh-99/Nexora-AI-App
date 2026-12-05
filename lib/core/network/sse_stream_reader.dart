@@ -89,8 +89,7 @@ class SseStreamReader {
   static Stream<SseEvent> parseStream(Stream<Uint8List> byteStream) async* {
     String buffer = '';
 
-    await for (final chunk in byteStream) {
-      final text = utf8.decode(chunk, allowMalformed: true);
+    await for (final text in const Utf8Decoder(allowMalformed: true).bind(byteStream)) {
       buffer += text;
 
       while (buffer.contains('\n\n')) {

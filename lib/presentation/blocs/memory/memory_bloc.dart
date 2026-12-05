@@ -47,12 +47,14 @@ class MemoryLoading extends MemoryState {}
 class MemoryLoaded extends MemoryState {
   final List<MemoryEntity> memories;
   final KnowledgeGraphEntity? graph;
+  final bool isGraphLoading;
   final String? selectedCategory;
   final String searchQuery;
 
   const MemoryLoaded({
     required this.memories,
     this.graph,
+    this.isGraphLoading = false,
     this.selectedCategory,
     this.searchQuery = '',
   });
@@ -75,19 +77,22 @@ class MemoryLoaded extends MemoryState {
   MemoryLoaded copyWith({
     List<MemoryEntity>? memories,
     KnowledgeGraphEntity? graph,
+    bool? isGraphLoading,
+    bool clearGraph = false,
     String? selectedCategory,
     String? searchQuery,
   }) {
     return MemoryLoaded(
       memories: memories ?? this.memories,
-      graph: graph ?? this.graph,
+      graph: clearGraph ? null : graph ?? this.graph,
+      isGraphLoading: isGraphLoading ?? this.isGraphLoading,
       selectedCategory: selectedCategory ?? this.selectedCategory,
       searchQuery: searchQuery ?? this.searchQuery,
     );
   }
 
   @override
-  List<Object?> get props => [memories, graph, selectedCategory, searchQuery];
+  List<Object?> get props => [memories, graph, isGraphLoading, selectedCategory, searchQuery];
 }
 
 class MemoryError extends MemoryState {
@@ -117,14 +122,8 @@ class MemoryBloc extends Bloc<MemoryEvent, MemoryState> {
         category: event.category == 'All' ? null : event.category,
         query: event.query,
       );
-      KnowledgeGraphEntity? graph;
-      try {
-        graph = await _memoryRepository.getKnowledgeGraph();
-      } catch (_) {}
-
       emit(MemoryLoaded(
         memories: list,
-        graph: graph,
         selectedCategory: event.category ?? 'All',
         searchQuery: event.query ?? '',
       ));
@@ -144,7 +143,7 @@ class MemoryBloc extends Bloc<MemoryEvent, MemoryState> {
       );
       if (state is MemoryLoaded) {
         final s = state as MemoryLoaded;
-        emit(s.copyWith(memories: [newMem, ...s.memories]));
+        emit(s.copyWith(memories: [newMem, ...s.memories], clearGraph: true, isGraphLoading: false));
       } else {
         emit(MemoryLoaded(memories: [newMem]));
       }
@@ -157,16 +156,19 @@ class MemoryBloc extends Bloc<MemoryEvent, MemoryState> {
     DeleteMemoryEvent event,
     Emitter<MemoryState> emit,
   ) async {
-    if (state is MemoryLoaded) {
-      final s = state as MemoryLoaded;
-      try {
-        await _memoryRepository.deleteMemory(event.id);
-        emit(s.copyWith(
-          memories: s.memories.where((m) => m.id != event.id).toList(),
+    if (state is! MemoryLoaded) return;
+    try {
+      await _memoryRepository.deleteMemory(event.id);
+      final current = state;
+      if (current is MemoryLoaded) {
+        emit(current.copyWith(
+          memories: current.memories.where((m) => m.id != event.id).toList(),
+          clearGraph: true,
+          isGraphLoading: false,
         ));
-      } catch (e) {
-        emit(MemoryError(e.toString()));
       }
+    } catch (e) {
+      emit(MemoryError(e.toString()));
     }
   }
 
@@ -174,12 +176,15 @@ class MemoryBloc extends Bloc<MemoryEvent, MemoryState> {
     LoadKnowledgeGraphEvent event,
     Emitter<MemoryState> emit,
   ) async {
-    if (state is MemoryLoaded) {
-      final s = state as MemoryLoaded;
-      try {
-        final graph = await _memoryRepository.getKnowledgeGraph();
-        emit(s.copyWith(graph: graph));
-      } catch (_) {}
+    final current = state;
+    if (current is! MemoryLoaded || current.isGraphLoading || current.graph != null) return;
+    final loading = current.copyWith(isGraphLoading: true);
+    emit(loading);
+    try {
+      final graph = await _memoryRepository.getKnowledgeGraph();
+      if (identical(state, loading)) emit(loading.copyWith(graph: graph, isGraphLoading: false));
+    } catch (_) {
+      if (identical(state, loading)) emit(loading.copyWith(isGraphLoading: false));
     }
   }
 }

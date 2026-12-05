@@ -33,8 +33,9 @@ class AuthInterceptor extends QueuedInterceptor {
       if (csrf != null && csrf.isNotEmpty) {
         options.headers['X-CSRF-Token'] = csrf;
       }
+    }
 
-      // Inject BYOK headers if available
+    if (options.method == 'POST' && options.path == ApiConstants.chatStream) {
       final byok = await _storageService.getByokChat();
       if (byok['key'] != null && byok['key']!.isNotEmpty) {
         options.headers['x-custom-chat-key'] = byok['key'];

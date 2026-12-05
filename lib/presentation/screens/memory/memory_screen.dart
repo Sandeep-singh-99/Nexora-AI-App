@@ -38,6 +38,8 @@ class _MemoryScreenState extends State<MemoryScreen> {
 
   void _load() => context.read<MemoryBloc>().add(const LoadMemories());
 
+  void _loadGraph() => context.read<MemoryBloc>().add(LoadKnowledgeGraphEvent());
+
   Future<void> _addMemory(BuildContext dialogContext) async {
     HapticUtils.lightImpact();
     final result = await showDialog<CreateMemoryEvent>(
@@ -173,7 +175,14 @@ class _MemoryScreenState extends State<MemoryScreen> {
                       .clamp(inset, double.infinity)
                       .toDouble();
 
-              return BlocBuilder<MemoryBloc, MemoryState>(
+              return BlocConsumer<MemoryBloc, MemoryState>(
+                listenWhen: (previous, current) =>
+                    current is MemoryLoaded &&
+                    (previous is! MemoryLoaded ||
+                        !identical(previous.memories, current.memories)),
+                listener: (_, __) {
+                  if (_view == _MemoryView.graph) _loadGraph();
+                },
                 builder: (context, state) => CustomScrollView(
                   key: PageStorageKey(_view),
                   physics: isGraph &&
@@ -248,6 +257,7 @@ class _MemoryScreenState extends State<MemoryScreen> {
                                 FocusScope.of(context).unfocus();
                                 HapticUtils.selectionClick();
                                 setState(() => _view = view.single);
+                                if (_view == _MemoryView.graph) _loadGraph();
                               },
                             ),
                           ),
@@ -261,6 +271,16 @@ class _MemoryScreenState extends State<MemoryScreen> {
                         MemoryLoaded() when _view == _MemoryView.library =>
                           _library(
                               context, state, viewport.maxWidth - gutter * 2),
+                        MemoryLoaded(isGraphLoading: true) =>
+                          const SliverToBoxAdapter(
+                            child: Padding(
+                              padding: EdgeInsets.all(32),
+                              child: Center(
+                                child: CircularProgressIndicator(
+                                    semanticsLabel: 'Loading knowledge graph'),
+                              ),
+                            ),
+                          ),
                         MemoryLoaded(:final graph)
                             when graph != null && graph.nodes.isNotEmpty =>
                           SliverFillRemaining(
@@ -277,7 +297,7 @@ class _MemoryScreenState extends State<MemoryScreen> {
                                     description:
                                         'The knowledge graph could not be loaded.',
                                     action: TextButton(
-                                        onPressed: _load,
+                                        onPressed: _loadGraph,
                                         child: const Text('Try again')),
                                   )
                                 : const _MemoryNotice(
@@ -425,6 +445,7 @@ class _MemoryScreenState extends State<MemoryScreen> {
                     Expanded(
                       child: switch (row * columns + col) {
                         final index when index < memories.length => _MemoryCard(
+                            key: ValueKey(memories[index].id),
                             memory: memories[index],
                             onDelete: () => _deleteMemory(memories[index]),
                           ),
@@ -605,7 +626,7 @@ class _MemoryOrbits extends CustomPainter {
 }
 
 class _MemoryCard extends StatelessWidget {
-  const _MemoryCard({required this.memory, required this.onDelete});
+  const _MemoryCard({super.key, required this.memory, required this.onDelete});
 
   final MemoryEntity memory;
   final VoidCallback onDelete;

@@ -15,7 +15,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
 
   StreamSubscription<SseEvent>? _streamSubscription;
   CancelToken? _cancelToken;
-  bool _assistantMessagePersisted = false;
+  int _chatRevision = 0;
+  final _pendingTokens = StringBuffer();
+  Timer? _tokenFlushTimer;
 
   ChatBloc({
     required ChatRepository chatRepository,
@@ -31,24 +33,20 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     on<ClearChatError>(_onClearChatError);
     on<ResetChat>(_onResetChat);
 
-    // Stream event handlers
-    on<StreamTokenReceived>(_onStreamTokenReceived);
-    on<StreamStatusReceived>(_onStreamStatusReceived);
-    on<StreamThinkingReceived>(_onStreamThinkingReceived);
-    on<StreamSearchReceived>(_onStreamSearchReceived);
-    on<StreamUiReceived>(_onStreamUiReceived);
-    on<StreamKeyMetaReceived>(_onStreamKeyMetaReceived);
-    on<StreamEndReceived>(_onStreamEndReceived);
-    on<StreamErrorReceived>(_onStreamErrorReceived);
+    on<_StreamUpdate>(_onStreamUpdate);
   }
 
   Future<void> _onLoadMessages(
     LoadMessages event,
     Emitter<ChatState> emit,
   ) async {
+    final revision = ++_chatRevision;
+    unawaited(_cancelStream());
     emit(ChatLoading());
     try {
-      final messages = await _conversationRepository.getMessages(event.conversationId);
+      final messages =
+          await _conversationRepository.getMessages(event.conversationId);
+      if (revision != _chatRevision || emit.isDone) return;
       // Deduplicate consecutive identical messages if present
       final deduped = <MessageEntity>[];
       for (final m in messages) {
@@ -61,7 +59,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       }
       emit(ChatLoaded(messages: deduped));
     } catch (e) {
-      emit(ChatError(e.toString()));
+      if (revision == _chatRevision && !emit.isDone) {
+        emit(ChatError(e.toString()));
+      }
     }
   }
 
@@ -69,6 +69,8 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     SendMessage event,
     Emitter<ChatState> emit,
   ) async {
+    final revision = ++_chatRevision;
+    final cancellation = _cancelStream();
     List<MessageEntity> currentMessages = [];
     Set<String> expandedThinking = {};
 
@@ -118,11 +120,10 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
       },
     ).catchError((_) => userMessage));
 
-    // Cancel existing stream if any
-    await _streamSubscription?.cancel();
-    _cancelToken?.cancel();
-    _cancelToken = CancelToken();
-    _assistantMessagePersisted = false;
+    await cancellation;
+    if (revision != _chatRevision || emit.isDone) return;
+    final cancelToken = CancelToken();
+    _cancelToken = cancelToken;
 
     try {
       final stream = _chatRepository.streamChat(
@@ -130,273 +131,194 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         message: event.content,
         model: event.model,
         documentId: event.documentId,
-        cancelToken: _cancelToken,
+        cancelToken: cancelToken,
       );
 
       _streamSubscription = stream.listen(
-        (sseEvent) {
-          if (sseEvent is SseTokenEvent) {
-            add(StreamTokenReceived(sseEvent.token));
-          } else if (sseEvent is SseStatusEvent) {
-            add(StreamStatusReceived(sseEvent.status, message: sseEvent.message));
-          } else if (sseEvent is SseThinkingEvent) {
-            add(StreamThinkingReceived(
-              sseEvent.thought,
-              elapsedSeconds: sseEvent.elapsedSeconds,
-              step: sseEvent.step,
-            ));
-          } else if (sseEvent is SseSearchEvent) {
-            add(StreamSearchReceived(sseEvent.query, sseEvent.results));
-          } else if (sseEvent is SseUiEvent) {
-            add(StreamUiReceived(sseEvent.type, sseEvent.props));
-          } else if (sseEvent is SseCustomKeyMetaEvent) {
-            add(StreamKeyMetaReceived(
-              isByok: sseEvent.isByok,
-              provider: sseEvent.provider,
-              model: sseEvent.model,
-            ));
-          } else if (sseEvent is SseEndEvent) {
-            add(StreamEndReceived(
-              messageId: sseEvent.messageId,
-              conversationId: sseEvent.conversationId ?? event.conversationId,
-              metadata: sseEvent.metadata,
-            ));
-          } else if (sseEvent is SseErrorEvent) {
-            add(StreamErrorReceived(sseEvent.errorCode, sseEvent.message));
+        (event) {
+          if (!identical(cancelToken, _cancelToken)) return;
+          if (event is SseTokenEvent) {
+            _pendingTokens.write(event.token);
+            _tokenFlushTimer ??= Timer(const Duration(milliseconds: 40), () {
+              add(_StreamUpdate(cancelToken));
+            });
+          } else {
+            final update = event is SseEndEvent
+                ? SseEndEvent(
+                    messageId: event.messageId,
+                    conversationId:
+                        event.conversationId ?? userMessage.conversationId,
+                    metadata: event.metadata,
+                  )
+                : event;
+            add(_StreamUpdate(cancelToken, update));
           }
         },
-        onError: (err) {
-          if (err is DioException && CancelToken.isCancel(err)) {
-            // Cancelled by user
-            if (!_assistantMessagePersisted) {
-              add(const StreamEndReceived());
-            }
-          } else {
-            add(StreamErrorReceived('NETWORK_ERROR', err.toString()));
-          }
+        onError: (Object error) {
+          if (!identical(cancelToken, _cancelToken)) return;
+          final event = error is DioException && CancelToken.isCancel(error)
+              ? const SseEndEvent()
+              : SseErrorEvent(
+                  errorCode: 'NETWORK_ERROR', message: error.toString());
+          add(_StreamUpdate(cancelToken, event));
         },
         onDone: () {
-          if (!_assistantMessagePersisted) {
-            add(const StreamEndReceived());
+          if (identical(cancelToken, _cancelToken)) {
+            add(_StreamUpdate(cancelToken, const SseEndEvent()));
           }
         },
-        cancelOnError: false,
       );
     } catch (e) {
+      unawaited(_cancelStream());
       emit(ChatError(e.toString()));
     }
   }
 
-  void _onStreamTokenReceived(
-    StreamTokenReceived event,
-    Emitter<ChatState> emit,
-  ) {
-    if (state is! ChatLoaded) return;
-    final s = state as ChatLoaded;
-    if (s.messages.isEmpty) return;
+  String _takePendingTokens() {
+    _tokenFlushTimer?.cancel();
+    _tokenFlushTimer = null;
+    final tokens = _pendingTokens.toString();
+    _pendingTokens.clear();
+    return tokens;
+  }
 
-    final updated = List<MessageEntity>.from(s.messages);
-    final last = updated.last;
-    if (last.role == 'assistant' && last.isStreaming) {
-      updated[updated.length - 1] = last.copyWith(
-        content: last.content + event.token,
-      );
-      emit(s.copyWith(messages: updated));
+  Future<void> _cancelStream() async {
+    _takePendingTokens();
+    final token = _cancelToken;
+    final subscription = _streamSubscription;
+    _cancelToken = null;
+    _streamSubscription = null;
+    token?.cancel();
+    await subscription?.cancel();
+  }
+
+  ChatLoaded _replaceReply(ChatLoaded chat, MessageEntity reply) =>
+      chat.copyWith(
+          messages: [...chat.messages.take(chat.messages.length - 1), reply]);
+
+  Future<void> _onStreamUpdate(
+      _StreamUpdate update, Emitter<ChatState> emit) async {
+    if (!identical(update.cancelToken, _cancelToken)) return;
+    final chat = state;
+    if (chat is! ChatLoaded || !chat.isStreaming || chat.messages.isEmpty) {
+      return;
+    }
+    final reply = chat.messages.last;
+    switch (update.event) {
+      case null:
+        final tokens = _takePendingTokens();
+        if (tokens.isNotEmpty) {
+          emit(_replaceReply(
+              chat, reply.copyWith(content: reply.content + tokens)));
+        }
+      case SseStatusEvent(:final status, :final message):
+        emit(chat.copyWith(activeStatus: message ?? status));
+      case SseThinkingEvent(:final thought, :final elapsedSeconds, :final step):
+        final thinking = reply.thinking ?? '';
+        final steps = reply.thinkingSteps;
+        emit(_replaceReply(
+            chat,
+            reply.copyWith(
+              thinking: thinking.isEmpty ? thought : '$thinking\n$thought',
+              elapsedSeconds: elapsedSeconds,
+              thinkingSteps: step != null && !steps.contains(step)
+                  ? [...steps, step]
+                  : steps,
+            )));
+      case SseSearchEvent(:final results):
+        emit(_replaceReply(
+            chat, reply.copyWith(citations: [...reply.citations, ...results])));
+      case SseUiEvent(:final type, :final props):
+        emit(_replaceReply(
+            chat, reply.copyWith(uiPayload: {'type': type, 'props': props})));
+      case SseCustomKeyMetaEvent(:final isByok, :final provider, :final model):
+        emit(_replaceReply(
+            chat,
+            reply.copyWith(
+              isByok: isByok,
+              byokProvider: provider,
+              byokModel: model,
+            )));
+      case SseEndEvent event:
+        final content = reply.content + _takePendingTokens();
+        final artifact = MessageModel.fromJson({'content': content}).artifact;
+        unawaited(_cancelStream());
+        emit(_replaceReply(
+                chat,
+                reply.copyWith(
+                    content: content, isStreaming: false, artifact: artifact))
+            .copyWith(isStreaming: false, clearActiveStatus: true));
+        await _persistReply(chat, reply, content, event);
+      case SseErrorEvent(:final errorCode, :final message):
+        final stopped = _finishPartialReply(chat);
+        unawaited(_cancelStream());
+        emit(stopped.copyWith(
+          errorMessage: message,
+          isQuotaExceeded: errorCode.contains('QUOTA_EXCEEDED') ||
+              message.toLowerCase().contains('quota'),
+        ));
+      default:
+        break;
     }
   }
 
-  void _onStreamStatusReceived(
-    StreamStatusReceived event,
-    Emitter<ChatState> emit,
-  ) {
-    if (state is! ChatLoaded) return;
-    final s = state as ChatLoaded;
-    emit(s.copyWith(activeStatus: event.message ?? event.status));
-  }
-
-  void _onStreamThinkingReceived(
-    StreamThinkingReceived event,
-    Emitter<ChatState> emit,
-  ) {
-    if (state is! ChatLoaded) return;
-    final s = state as ChatLoaded;
-    if (s.messages.isEmpty) return;
-
-    final updated = List<MessageEntity>.from(s.messages);
-    final last = updated.last;
-    if (last.role == 'assistant') {
-      final existingThinking = last.thinking ?? '';
-      final newThinking = existingThinking.isEmpty ? event.thought : '$existingThinking\n${event.thought}';
-      final steps = List<String>.from(last.thinkingSteps);
-      if (event.step != null && !steps.contains(event.step)) {
-        steps.add(event.step!);
-      }
-
-      updated[updated.length - 1] = last.copyWith(
-        thinking: newThinking,
-        elapsedSeconds: event.elapsedSeconds ?? last.elapsedSeconds,
-        thinkingSteps: steps,
-      );
-      emit(s.copyWith(messages: updated));
-    }
-  }
-
-  void _onStreamSearchReceived(
-    StreamSearchReceived event,
-    Emitter<ChatState> emit,
-  ) {
-    if (state is! ChatLoaded) return;
-    final s = state as ChatLoaded;
-    if (s.messages.isEmpty) return;
-
-    final updated = List<MessageEntity>.from(s.messages);
-    final last = updated.last;
-    if (last.role == 'assistant') {
-      updated[updated.length - 1] = last.copyWith(
-        citations: [...last.citations, ...event.results],
-      );
-      emit(s.copyWith(messages: updated));
-    }
-  }
-
-  void _onStreamUiReceived(
-    StreamUiReceived event,
-    Emitter<ChatState> emit,
-  ) {
-    if (state is! ChatLoaded) return;
-    final s = state as ChatLoaded;
-    if (s.messages.isEmpty) return;
-
-    final updated = List<MessageEntity>.from(s.messages);
-    final last = updated.last;
-    if (last.role == 'assistant') {
-      updated[updated.length - 1] = last.copyWith(
-        uiPayload: {'type': event.type, 'props': event.propsMap},
-      );
-      emit(s.copyWith(messages: updated));
-    }
-  }
-
-  void _onStreamKeyMetaReceived(
-    StreamKeyMetaReceived event,
-    Emitter<ChatState> emit,
-  ) {
-    if (state is! ChatLoaded) return;
-    final s = state as ChatLoaded;
-    if (s.messages.isEmpty) return;
-
-    final updated = List<MessageEntity>.from(s.messages);
-    final last = updated.last;
-    if (last.role == 'assistant') {
-      updated[updated.length - 1] = last.copyWith(
-        isByok: event.isByok,
-        byokProvider: event.provider,
-        byokModel: event.model,
-      );
-      emit(s.copyWith(messages: updated));
-    }
-  }
-
-  Future<void> _onStreamEndReceived(
-    StreamEndReceived event,
-    Emitter<ChatState> emit,
+  Future<void> _persistReply(
+    ChatLoaded chat,
+    MessageEntity reply,
+    String content,
+    SseEndEvent event,
   ) async {
-    if (state is! ChatLoaded) return;
-    final s = state as ChatLoaded;
-    if (s.messages.isEmpty) return;
-
-    final updated = List<MessageEntity>.from(s.messages);
-    final last = updated.last;
-    if (last.role == 'assistant') {
-      // Check for code/HTML/SVG artifacts in markdown content
-      final artifact = MessageModel.fromJson({'content': last.content}).artifact;
-
-      updated[updated.length - 1] = last.copyWith(
-        isStreaming: false,
-        artifact: artifact,
-      );
-    }
-
-    emit(s.copyWith(
-      messages: updated,
-      isStreaming: false,
-      clearActiveStatus: true,
-    ));
-
-    // Persist assistant message to backend database strictly once per turn
-    if (!_assistantMessagePersisted && last.role == 'assistant' && last.content.isNotEmpty) {
-      _assistantMessagePersisted = true;
-      final completionTokens = (last.content.length / 4).ceil().clamp(5, 999999);
-      final metadata = {
-        'completion_tokens': completionTokens,
-        'tokens_used': completionTokens,
-        if (event.metadata != null) ...event.metadata!,
-      };
+    final conversationId = event.conversationId;
+    if (content.isNotEmpty) {
+      final completionTokens = (content.length / 4).ceil().clamp(5, 999999);
       try {
         await _conversationRepository.addMessage(
-          conversationId: event.conversationId ?? last.conversationId,
-          content: last.content,
+          conversationId: conversationId ?? reply.conversationId,
+          content: content,
           role: 'assistant',
-          metadata: metadata,
+          metadata: {
+            'completion_tokens': completionTokens,
+            'tokens_used': completionTokens,
+            if (event.metadata != null) ...event.metadata!,
+          },
         );
       } catch (_) {}
     }
-
-    // If first message in conversation, trigger automatic title generation
-    if (updated.length == 2 && event.conversationId != null) {
+    if (chat.messages.length == 2 && conversationId != null) {
       try {
-        final userMsg = updated[0].content;
-        final asstResp = updated[1].content;
         await _conversationRepository.autoGenerateTitle(
-          event.conversationId!,
-          message: userMsg,
-          assistantResponse: asstResp,
+          conversationId,
+          message: chat.messages.first.content,
+          assistantResponse: content,
         );
       } catch (_) {}
     }
   }
 
-  Future<void> _onResetChat(
-    ResetChat event,
-    Emitter<ChatState> emit,
-  ) async {
-    _cancelToken?.cancel('Reset chat');
-    await _streamSubscription?.cancel();
+  void _onResetChat(ResetChat event, Emitter<ChatState> emit) {
+    _chatRevision++;
+    unawaited(_cancelStream());
     emit(const ChatLoaded(messages: []));
   }
 
-  void _onStreamErrorReceived(
-    StreamErrorReceived event,
-    Emitter<ChatState> emit,
-  ) {
-    if (state is! ChatLoaded) return;
-    final s = state as ChatLoaded;
-    final isQuota = event.errorCode.contains('QUOTA_EXCEEDED') ||
-        event.errorMessage.toLowerCase().contains('quota');
-
-    emit(s.copyWith(
-      isStreaming: false,
-      clearActiveStatus: true,
-      errorMessage: event.errorMessage,
-      isQuotaExceeded: isQuota,
-    ));
+  ChatLoaded _finishPartialReply(ChatLoaded chat) {
+    final reply = chat.messages.last;
+    return _replaceReply(
+        chat,
+        reply.copyWith(
+          content: reply.content + _takePendingTokens(),
+          isStreaming: false,
+        )).copyWith(isStreaming: false, clearActiveStatus: true);
   }
 
-  Future<void> _onStopGeneration(
-    StopGeneration event,
-    Emitter<ChatState> emit,
-  ) async {
-    _cancelToken?.cancel('User requested stop');
-    await _streamSubscription?.cancel();
-
-    if (state is ChatLoaded) {
-      final s = state as ChatLoaded;
-      final updated = List<MessageEntity>.from(s.messages);
-      if (updated.isNotEmpty && updated.last.role == 'assistant') {
-        updated[updated.length - 1] = updated.last.copyWith(isStreaming: false);
-      }
-      emit(s.copyWith(messages: updated, isStreaming: false, clearActiveStatus: true));
+  void _onStopGeneration(StopGeneration event, Emitter<ChatState> emit) {
+    final chat = state;
+    if (chat is! ChatLoaded || !chat.isStreaming || chat.messages.isEmpty) {
+      return;
     }
+    emit(_finishPartialReply(chat));
+    _chatRevision++;
+    unawaited(_cancelStream());
   }
 
   void _onRegenerateLastResponse(
@@ -413,7 +335,8 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     if (lastMessage.role == 'assistant') {
       messages.removeLast(); // Remove assistant response
     }
-    final userMessage = messages.lastWhere((m) => m.role == 'user', orElse: () => messages.first);
+    final userMessage = messages.lastWhere((m) => m.role == 'user',
+        orElse: () => messages.first);
 
     emit(s.copyWith(messages: messages));
     add(SendMessage(
@@ -449,9 +372,17 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   }
 
   @override
-  Future<void> close() {
-    _streamSubscription?.cancel();
-    _cancelToken?.cancel();
-    return super.close();
+  Future<void> close() async {
+    _chatRevision++;
+    final cancellation = _cancelStream();
+    await super.close();
+    await cancellation;
   }
+}
+
+class _StreamUpdate extends ChatEvent {
+  const _StreamUpdate(this.cancelToken, [this.event]);
+
+  final CancelToken cancelToken;
+  final SseEvent? event;
 }

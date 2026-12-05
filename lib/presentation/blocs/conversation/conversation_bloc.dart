@@ -22,16 +22,16 @@ class ConversationBloc extends Bloc<ConversationEvent, ConversationState> {
     LoadConversations event,
     Emitter<ConversationState> emit,
   ) async {
-    final currentSelectedId = state is ConversationLoaded
-        ? (state as ConversationLoaded).selectedConversationId
-        : null;
-
     if (state is! ConversationLoaded) {
       emit(ConversationLoading());
     }
 
     try {
       final list = await _conversationRepository.getConversations();
+      final current = state;
+      final currentSelectedId = current is ConversationLoaded
+          ? current.selectedConversationId
+          : null;
       final targetSelectedId = (currentSelectedId != null && list.any((c) => c.id == currentSelectedId))
           ? currentSelectedId
           : (event.autoSelectLatest && list.isNotEmpty ? list.first.id : null);

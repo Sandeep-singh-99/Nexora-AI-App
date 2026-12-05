@@ -8,6 +8,7 @@ import 'package:nexora_ai_app/core/network/sse_stream_reader.dart';
 import 'package:nexora_ai_app/domain/repositories/settings_repository.dart';
 import 'package:nexora_ai_app/presentation/blocs/auth/auth_bloc.dart';
 import 'package:nexora_ai_app/presentation/blocs/chat/chat_bloc.dart';
+import 'package:nexora_ai_app/presentation/blocs/chat/chat_state.dart';
 import 'package:nexora_ai_app/presentation/blocs/conversation/conversation_bloc.dart';
 import 'package:nexora_ai_app/presentation/blocs/settings/settings_bloc.dart';
 import 'package:nexora_ai_app/presentation/screens/chat/components/message_bubble.dart';
@@ -212,6 +213,31 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Settings page'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a batched reply updates only the active message bubble', (tester) async {
+    final chat = await _openChat(tester, const Size(1200, 780));
+    await tester.tap(find.text('Project plan'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'Message Nexora…'), 'A prompt');
+    await tester.pump();
+    await tester.tap(find.byTooltip('Send message'));
+    await tester.pump();
+    await tester.pump();
+    final bloc = tester.element(find.byType(MainChatScreen)).read<ChatBloc>();
+    expect((bloc.state as ChatLoaded).isStreaming, isTrue);
+    expect(chat.streamController.hasListener, isTrue);
+
+    final history = find.byWidgetPredicate((widget) =>
+        widget is MessageBubble && widget.message.content == 'A saved message');
+    final existingBubble = tester.widget<MessageBubble>(history);
+    chat.streamController.add(const SseTokenEvent('A streamed reply'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 40));
+    await tester.pump();
+    expect((bloc.state as ChatLoaded).messages.last.content, 'A streamed reply');
+    expect(find.text('A streamed reply', findRichText: true), findsOneWidget);
+    expect(tester.widget<MessageBubble>(history), same(existingBubble));
   });
 }
 

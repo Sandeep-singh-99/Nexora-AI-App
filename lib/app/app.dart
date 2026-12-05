@@ -64,14 +64,15 @@ class _NexoraAppState extends State<NexoraApp> {
           create: (_) => sl<SettingsBloc>()..add(LoadSettings()),
         ),
       ],
-      child: BlocBuilder<SettingsBloc, SettingsState>(
-        builder: (context, settings) {
+      child: BlocSelector<SettingsBloc, SettingsState, ThemeMode>(
+        selector: (settings) => settings.themeMode,
+        builder: (context, themeMode) {
           return MaterialApp.router(
             title: 'Nexora AI',
             debugShowCheckedModeBanner: false,
             theme: AppTheme.lightTheme,
             darkTheme: AppTheme.darkTheme,
-            themeMode: settings.themeMode,
+            themeMode: themeMode,
             routerConfig: _appRouter.router,
             builder: (context, child) {
               final overlay = context.colors.isDark
