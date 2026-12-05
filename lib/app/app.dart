@@ -7,7 +7,6 @@ import '../presentation/blocs/auth/auth_bloc.dart';
 import '../presentation/blocs/auth/auth_event.dart';
 import '../presentation/blocs/chat/chat_bloc.dart';
 import '../presentation/blocs/conversation/conversation_bloc.dart';
-import '../presentation/blocs/documents/document_bloc.dart';
 import '../presentation/blocs/memory/memory_bloc.dart';
 import '../presentation/blocs/settings/settings_bloc.dart';
 import 'router/app_router.dart';
@@ -53,9 +52,6 @@ class _NexoraAppState extends State<NexoraApp> {
         ),
         BlocProvider<ArtifactBloc>(
           create: (_) => sl<ArtifactBloc>(),
-        ),
-        BlocProvider<DocumentBloc>(
-          create: (_) => sl<DocumentBloc>(),
         ),
         BlocProvider<MemoryBloc>(
           create: (_) => sl<MemoryBloc>(),

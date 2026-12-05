@@ -241,7 +241,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
             )));
       case SseEndEvent event:
         final content = reply.content + _takePendingTokens();
-        final artifact = MessageModel.fromJson({'content': content}).artifact;
+        final artifact = MessageModel.extractArtifact(content);
         unawaited(_cancelStream());
         emit(_replaceReply(
                 chat,
@@ -279,6 +279,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
           metadata: {
             'completion_tokens': completionTokens,
             'tokens_used': completionTokens,
+            if (reply.isByok) 'is_custom_key': true,
+            if (reply.byokProvider != null) 'provider': reply.byokProvider,
+            if (reply.byokModel != null) 'model': reply.byokModel,
             if (event.metadata != null) ...event.metadata!,
           },
         );

@@ -197,7 +197,7 @@ class SseStreamReader {
       case 'custom_key_meta':
       case 'key_meta':
         return SseCustomKeyMetaEvent(
-          isByok: json['is_byok'] as bool? ?? false,
+          isByok: (json['is_custom_key'] ?? json['is_byok']) as bool? ?? false,
           provider: json['provider'] as String?,
           model: json['model'] as String?,
         );

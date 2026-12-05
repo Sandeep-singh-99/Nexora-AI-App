@@ -8,6 +8,7 @@ import 'package:flutter_math_fork/flutter_math.dart';
 import 'package:markdown/markdown.dart' as md;
 import '../../../../app/theme/app_colors.dart';
 import '../../../../core/utils/haptic_utils.dart';
+import '../../../../data/models/message_model.dart';
 import '../../../../domain/entities/message_entity.dart';
 import '../generative/generative_ui_renderer.dart';
 import 'ai_thinking_accordion.dart';
@@ -262,7 +263,9 @@ class MessageBubble extends StatelessWidget {
     final textColor = colors.textPrimary;
 
     return MarkdownBody(
-      data: message.content,
+      data: isUser
+          ? message.content
+          : MessageModel.displayContent(message.content, streaming: message.isStreaming),
       selectable: true,
       styleSheet: MarkdownStyleSheet(
         a: TextStyle(color: colors.info, decoration: TextDecoration.underline),

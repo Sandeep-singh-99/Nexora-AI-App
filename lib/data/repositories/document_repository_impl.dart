@@ -1,4 +1,4 @@
-import 'dart:io';
+import 'package:cross_file/cross_file.dart';
 import '../../domain/entities/document_entity.dart';
 import '../../domain/repositories/document_repository.dart';
 import '../datasources/remote_datasource.dart';
@@ -14,8 +14,29 @@ class DocumentRepositoryImpl implements DocumentRepository {
   }
 
   @override
+  Future<UploadedDocuments> getUploads(
+          {String? fileType,
+          String? search,
+          int limit = 100,
+          int offset = 0}) =>
+      _remoteDataSource.getUploads(
+          fileType: fileType, search: search, limit: limit, offset: offset);
+
+  @override
+  Future<DocumentEntity> getDocument(String id) =>
+      _remoteDataSource.getDocument(id);
+
+  @override
+  Future<DocumentView> viewDocument(String id) =>
+      _remoteDataSource.viewDocument(id);
+
+  @override
+  Future<String> getDownloadUrl(String id) =>
+      _remoteDataSource.getDocumentDownloadUrl(id);
+
+  @override
   Future<DocumentEntity> uploadDocument({
-    required File file,
+    required XFile file,
     bool confirmSensitive = false,
   }) {
     return _remoteDataSource.uploadDocument(
@@ -30,12 +51,14 @@ class DocumentRepositoryImpl implements DocumentRepository {
   }
 
   @override
-  Future<void> ingestYoutube(String url) {
+  Future<DocumentEntity> ingestYoutube(String url) {
     return _remoteDataSource.ingestYoutube(url);
   }
 
   @override
-  Future<String> queryDocument({required String documentId, required String query}) {
-    return _remoteDataSource.queryDocument(documentId: documentId, query: query);
+  Future<String> queryDocument(
+      {required String documentId, required String query}) {
+    return _remoteDataSource.queryDocument(
+        documentId: documentId, query: query);
   }
 }

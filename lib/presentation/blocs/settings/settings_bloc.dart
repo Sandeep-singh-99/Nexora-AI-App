@@ -30,13 +30,6 @@ class SaveByokSettingsEvent extends SettingsEvent {
 
 class ClearByokSettingsEvent extends SettingsEvent {}
 
-class LoadAnalyticsEvent extends SettingsEvent {
-  final String timeframe;
-  const LoadAnalyticsEvent({this.timeframe = 'week'});
-  @override
-  List<Object?> get props => [timeframe];
-}
-
 class UpdateBaseUrlEvent extends SettingsEvent {
   final String baseUrl;
   const UpdateBaseUrlEvent(this.baseUrl);
@@ -73,7 +66,6 @@ class SettingsState extends Equatable {
   final String? byokProvider;
   final String? byokKey;
   final String? byokModel;
-  final AnalyticsEntity? analytics;
   final bool isLoading;
   final String? error;
 
@@ -85,7 +77,6 @@ class SettingsState extends Equatable {
     this.byokProvider,
     this.byokKey,
     this.byokModel,
-    this.analytics,
     this.isLoading = false,
     this.error,
   });
@@ -100,7 +91,6 @@ class SettingsState extends Equatable {
     String? byokProvider,
     String? byokKey,
     String? byokModel,
-    AnalyticsEntity? analytics,
     bool? isLoading,
     String? error,
     bool clearByok = false,
@@ -113,7 +103,6 @@ class SettingsState extends Equatable {
       byokProvider: clearByok ? null : (byokProvider ?? this.byokProvider),
       byokKey: clearByok ? null : (byokKey ?? this.byokKey),
       byokModel: clearByok ? null : (byokModel ?? this.byokModel),
-      analytics: analytics ?? this.analytics,
       isLoading: isLoading ?? this.isLoading,
       error: error,
     );
@@ -128,7 +117,6 @@ class SettingsState extends Equatable {
         byokProvider,
         byokKey,
         byokModel,
-        analytics,
         isLoading,
         error,
       ];
@@ -145,7 +133,6 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
     on<LoadSettings>(_onLoadSettings);
     on<SaveByokSettingsEvent>(_onSaveByokSettings);
     on<ClearByokSettingsEvent>(_onClearByokSettings);
-    on<LoadAnalyticsEvent>(_onLoadAnalytics);
     on<UpdateBaseUrlEvent>(_onUpdateBaseUrl);
     on<UpdateActiveModelEvent>(_onUpdateActiveModel);
     on<UpdateThemeModeEvent>(_onUpdateThemeMode);
@@ -173,9 +160,6 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
       byokKey: byok['key'],
       byokModel: byok['model'],
     ));
-
-    // Try loading analytics
-    add(const LoadAnalyticsEvent());
   }
 
   Future<void> _onSaveByokSettings(
@@ -202,15 +186,8 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
     emit(state.copyWith(clearByok: true));
   }
 
-  Future<void> _onLoadAnalytics(
-    LoadAnalyticsEvent event,
-    Emitter<SettingsState> emit,
-  ) async {
-    try {
-      final analytics = await _settingsRepository.getAnalytics(timeframe: event.timeframe);
-      emit(state.copyWith(analytics: analytics));
-    } catch (_) {}
-  }
+  Future<AnalyticsEntity> getAnalytics() async =>
+      _settingsRepository.getAnalytics(timeframe: 'week');
 
   Future<void> _onUpdateBaseUrl(
     UpdateBaseUrlEvent event,

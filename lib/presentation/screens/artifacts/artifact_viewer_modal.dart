@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -38,9 +39,16 @@ class _ArtifactViewerModalState extends State<ArtifactViewerModal> {
   @override
   void initState() {
     super.initState();
-    if (widget.artifact.language == 'html') {
+    if (widget.artifact.language == 'html' && !kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS)) {
       _webViewController = WebViewController()
         ..setJavaScriptMode(JavaScriptMode.unrestricted)
+        ..setNavigationDelegate(NavigationDelegate(
+          onNavigationRequest: (request) => request.url == 'about:blank' ||
+                  request.url.startsWith('data:text/html')
+              ? NavigationDecision.navigate
+              : NavigationDecision.prevent,
+        ))
         ..setBackgroundColor(Colors.white)
         ..loadHtmlString(widget.artifact.content);
     }

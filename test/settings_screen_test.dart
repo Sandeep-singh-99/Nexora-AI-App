@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:nexora_ai_app/app/theme/app_theme.dart';
+import 'package:nexora_ai_app/domain/entities/analytics_entity.dart';
 import 'package:nexora_ai_app/domain/entities/user_entity.dart';
 import 'package:nexora_ai_app/domain/repositories/settings_repository.dart';
 import 'package:nexora_ai_app/presentation/blocs/auth/auth_bloc.dart';
@@ -18,6 +19,17 @@ class _SettingsRepository extends Fake implements SettingsRepository {
 
   @override
   String getActiveModel() => 'Test model';
+
+  @override
+  Future<AnalyticsEntity> getAnalytics({String timeframe = 'week'}) async =>
+      const AnalyticsEntity(
+        totalRequests: 2,
+        totalTokensUsed: 321,
+        promptTokens: 200,
+        completionTokens: 121,
+        dailyUsage: [],
+        providerBreakdown: [],
+      );
 }
 
 void main() {
@@ -73,6 +85,12 @@ void main() {
         tester.getTopLeft(badge).dy, greaterThan(tester.getTopLeft(title).dy));
     expect(tester.takeException(), isNull);
 
+    final scrollView = find.byType(Scrollable).first;
+    final tokens = find.text('321 tokens');
+    await tester.scrollUntilVisible(tokens, 300, scrollable: scrollView);
+    expect(tokens, findsOneWidget);
+    tester.state<ScrollableState>(scrollView).position.jumpTo(0);
+    await tester.pumpAndSettle();
     await tester.tap(title);
     await tester.pumpAndSettle();
     expect(find.text('Memory screen'), findsOneWidget);

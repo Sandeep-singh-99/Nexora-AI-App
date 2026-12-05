@@ -1,10 +1,11 @@
 import 'dart:async';
-import 'dart:io';
+import 'package:cross_file/cross_file.dart';
 import 'package:dio/dio.dart';
 import '../../core/constants/api_constants.dart';
 import '../../core/errors/exceptions.dart';
 import '../../core/network/dio_client.dart';
 import '../../core/network/sse_stream_reader.dart';
+import '../../domain/entities/document_entity.dart';
 import '../models/analytics_model.dart';
 import '../models/conversation_model.dart';
 import '../models/document_model.dart';
@@ -133,7 +134,7 @@ class RemoteDataSource {
     final response = await _dioClient.post(
       ApiConstants.generateTitle(conversationId),
       data: {
-        'message': (message != null && message.trim().isNotEmpty) ? message.trim() : 'Conversation',
+        if (message != null && message.trim().isNotEmpty) 'message': message.trim(),
         if (assistantResponse != null && assistantResponse.trim().isNotEmpty)
           'assistant_response': assistantResponse.trim(),
         if (documentName != null && documentName.trim().isNotEmpty)
@@ -231,72 +232,185 @@ class RemoteDataSource {
 
   // DOCUMENTS
   Future<List<DocumentModel>> getDocuments() async {
-    final response = await _dioClient.get(ApiConstants.documents);
-    if (response.statusCode == 200) {
-      final data = response.data;
-      final List list = data is List ? data : (data['documents'] ?? []);
-      return list.map((e) => DocumentModel.fromJson(e as Map<String, dynamic>)).toList();
+    final response = await _documentResponse(_dioClient.get(ApiConstants.documents), 'Could not load documents.');
+    final data = response.data;
+    return _documentList(data is List ? data : data['documents']);
+  }
+
+  Future<UploadedDocuments> getUploads({
+    String? fileType,
+    String? search,
+    int limit = 100,
+    int offset = 0,
+  }) async {
+    final Response<dynamic> response;
+    try {
+      response = await _documentResponse(
+        _dioClient.get(ApiConstants.documentUploads, queryParameters: {
+          if (fileType != null) 'file_type': fileType,
+          if (search != null && search.isNotEmpty) 'search': search,
+          'limit': limit,
+          'offset': offset,
+        }),
+        'Could not load uploaded documents.',
+      );
+    } on ServerException catch (error) {
+      // The older router can match /uploads as a document UUID and return 422.
+      final detail = error.data;
+      final matchedIdRoute = error.statusCode == 422 && detail is List && detail.any(
+        (entry) => entry is Map && entry['loc'] is List &&
+            (entry['loc'] as List).contains('document_id'),
+      );
+      if (error.statusCode != 404 && !matchedIdRoute) rethrow;
+      final query = search?.trim().toLowerCase() ?? '';
+      final items = (await getDocuments()).where((doc) {
+        final type = doc.fileType.toLowerCase();
+        return (type == 'pdf' || type == 'docx') && (fileType == null || type == fileType) &&
+            doc.name.toLowerCase().contains(query);
+      }).toList();
+      return UploadedDocuments(
+        hasServerSummary: false,
+        totalCount: items.length,
+        pdfCount: items.where((doc) => doc.fileType == 'pdf').length,
+        docxCount: items.where((doc) => doc.fileType == 'docx').length,
+        totalSizeBytes: items.fold(0, (sum, doc) => sum + doc.sizeBytes),
+        documents: items.skip(offset).take(limit).toList(),
+      );
     }
-    throw ServerException('Failed to load documents');
+    final data = response.data as Map<String, dynamic>;
+    return UploadedDocuments(
+      totalCount: data['total_count'] as int,
+      pdfCount: data['pdf_count'] as int,
+      docxCount: data['docx_count'] as int,
+      totalSizeBytes: data['total_size_bytes'] as int,
+      documents: _documentList(data['documents']),
+    );
+  }
+
+  List<DocumentModel> _documentList(Object? data) => (data as List)
+      .map((entry) => DocumentModel.fromJson(entry as Map<String, dynamic>))
+      .toList();
+
+  Future<DocumentModel> getDocument(String id) async {
+    final response = await _documentResponse(
+      _dioClient.get(ApiConstants.document(id)), 'Could not check document status.',
+    );
+    return DocumentModel.fromJson(response.data as Map<String, dynamic>);
+  }
+
+  Future<DocumentView> viewDocument(String id) async {
+    final Response<dynamic> response;
+    try {
+      response = await _documentResponse(
+        _dioClient.get(ApiConstants.documentView(id)), 'Could not open the document preview.',
+      );
+    } on ServerException catch (error) {
+      if (error.statusCode != 404 || error.message != 'Not Found') rethrow;
+      return DocumentView(document: await getDocument(id), chunks: const []);
+    }
+    final data = response.data as Map<String, dynamic>;
+    return DocumentView(
+      document: DocumentModel.fromJson(data['document'] as Map<String, dynamic>),
+      viewUrl: data['view_url'] as String?,
+      chunks: (data['chunks'] as List? ?? const []).map((entry) {
+        final chunk = entry as Map<String, dynamic>;
+        return DocumentChunk(
+          index: chunk['chunk_index'] as int,
+          pageNumber: chunk['page_number'] as int?,
+          content: chunk['content'] as String,
+        );
+      }).toList(),
+    );
+  }
+
+  Future<String> getDocumentDownloadUrl(String id) async {
+    final response = await _documentResponse(
+      _dioClient.get(ApiConstants.documentDownload(id)), 'Could not download the original file.',
+    );
+    final url = response.data['download_url'] as String?;
+    if (url == null || url.isEmpty) throw ServerException('No download link is available.');
+    return url;
   }
 
   Future<DocumentModel> uploadDocument({
-    required File file,
+    required XFile file,
     bool confirmSensitive = false,
   }) async {
-    final fileName = file.path.split(Platform.pathSeparator).last;
-    final formData = FormData.fromMap({
-      'file': await MultipartFile.fromFile(file.path, filename: fileName),
-      'confirm_sensitive': confirmSensitive,
-    });
-
-    try {
-      final response = await _dioClient.post(
-        ApiConstants.documentUpload,
-        data: formData,
-      );
-
-      if (response.statusCode == 409) {
-        final data = response.data as Map<String, dynamic>? ?? {};
-        if (data['error'] == 'SENSITIVE_DATA_DETECTED' || data['code'] == 'SENSITIVE_DATA_DETECTED') {
-          throw SensitiveDataException(
-            data['message'] ?? 'Sensitive data detected in document.',
-            piiDetails: data,
-          );
-        }
-      }
-
-      if (response.statusCode == 200 || response.statusCode == 201) {
-        return DocumentModel.fromJson(response.data as Map<String, dynamic>);
-      }
-
-      throw ServerException('Upload failed', statusCode: response.statusCode);
-    } on DioException catch (e) {
-      if (e.response?.statusCode == 409) {
-        final data = e.response?.data as Map<String, dynamic>? ?? {};
-        throw SensitiveDataException(
-          data['message'] ?? 'Sensitive data detected in document.',
-          piiDetails: data,
-        );
-      }
-      rethrow;
+    final fileName = file.name;
+    final lowerName = fileName.toLowerCase();
+    if (!lowerName.endsWith('.pdf') && !lowerName.endsWith('.docx')) {
+      throw ServerException('Choose a PDF or DOCX file.');
     }
+    final size = await file.length();
+    if (size == 0 || size > 50 * 1024 * 1024) {
+      throw ServerException('Choose a non-empty file no larger than 50 MB.');
+    }
+    final formData = FormData.fromMap({
+      'file': MultipartFile.fromStream(file.openRead, size, filename: fileName),
+      if (confirmSensitive) 'confirm_sensitive': 'true',
+    });
+    final response = await _documentResponse(
+      _dioClient.post(ApiConstants.documentUpload, data: formData), 'Upload failed.',
+    );
+    return DocumentModel.fromJson(
+      response.data as Map<String, dynamic>,
+      accepted: response.statusCode == 202,
+    );
   }
 
   Future<void> deleteDocument(String id) async {
-    await _dioClient.delete(ApiConstants.document(id));
+    await _documentResponse(
+      _dioClient.delete(ApiConstants.document(id)), 'Could not delete the document.',
+    );
   }
 
-  Future<void> ingestYoutube(String url) async {
-    await _dioClient.post(ApiConstants.documentYoutube, data: {'url': url});
+  Future<DocumentModel> ingestYoutube(String url) async {
+    final response = await _documentResponse(
+      _dioClient.post(ApiConstants.documentYoutube, data: {'url': url}),
+      'Could not ingest the YouTube transcript.',
+    );
+    return DocumentModel.fromJson(response.data as Map<String, dynamic>);
   }
 
   Future<String> queryDocument({required String documentId, required String query}) async {
-    final response = await _dioClient.post(
-      ApiConstants.documentQuery,
-      data: {'document_id': documentId, 'query': query},
+    final response = await _documentResponse(
+      _dioClient.post(ApiConstants.documentQuery, data: {'document_id': documentId, 'query': query}),
+      'Could not answer the document question.',
     );
-    return response.data['answer'] as String? ?? 'No answer provided.';
+    return response.data['answer'] as String;
+  }
+
+  Future<Response<dynamic>> _documentResponse(Future<Response<dynamic>> request, String fallback) async {
+    final Response<dynamic> response;
+    try {
+      response = await request;
+    } on DioException catch (error) {
+      throw _documentError(error.response, fallback);
+    }
+    final status = response.statusCode ?? 0;
+    if (status < 200 || status >= 300) throw _documentError(response, fallback);
+    return response;
+  }
+
+  Exception _documentError(Response<dynamic>? response, String fallback) {
+    final body = response?.data;
+    final detail = body is Map ? body['detail'] ?? body : null;
+    final code = detail is Map ? detail['error_code'] ?? detail['code'] ?? detail['error'] : null;
+    final rawMessage = detail is Map ? detail['message'] : detail;
+    final status = response?.statusCode;
+
+    if (status == 409 && code == 'SENSITIVE_DATA_DETECTED' && detail is Map) {
+      return SensitiveDataException(
+        rawMessage is String ? rawMessage : 'Sensitive data detected in this document.',
+        piiDetails: Map<String, dynamic>.from(detail),
+      );
+    }
+    if (status == 429 && code == 'GEMINI_QUOTA_EXCEEDED') {
+      return QuotaExceededException(
+        rawMessage is String ? rawMessage : 'Gemini embedding quota exceeded. Try again later.',
+      );
+    }
+    return ServerException(rawMessage is String ? rawMessage : fallback, statusCode: status, data: detail);
   }
 
   // MEMORY

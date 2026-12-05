@@ -4,7 +4,6 @@ import 'data_table_card.dart';
 import 'info_card.dart';
 import 'math_card.dart';
 import 'search_results_card.dart';
-import 'time_card.dart';
 import 'youtube_card.dart';
 
 class GenerativeUIRenderer extends StatelessWidget {
@@ -47,16 +46,6 @@ class GenerativeUIRenderer extends StatelessWidget {
           latex: props['latex'] ?? props['equation'] ?? '',
           title: props['title'] as String?,
           steps: (props['steps'] as List?)?.map((e) => e.toString()).toList() ?? [],
-        );
-
-      case 'time':
-      case 'timecard':
-      case 'clock':
-        return TimeCard(
-          location: props['location'] ?? 'Current Location',
-          timezone: props['timezone'] ?? 'UTC',
-          utcOffset: props['utc_offset'] as String?,
-          countryFlag: props['country_flag'] as String?,
         );
 
       case 'search':

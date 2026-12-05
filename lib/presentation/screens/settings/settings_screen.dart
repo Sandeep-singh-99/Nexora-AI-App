@@ -5,6 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import '../../../app/theme/color_palette.dart';
 import '../../../core/utils/haptic_utils.dart';
+import '../../../domain/entities/analytics_entity.dart';
 import '../../blocs/auth/auth_bloc.dart';
 import '../../blocs/auth/auth_event.dart';
 import '../../blocs/auth/auth_state.dart';
@@ -38,6 +39,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _hapticEnabled = true;
   bool _compactMode = false;
   bool _autoScroll = true;
+  late Future<AnalyticsEntity> _analytics;
   bool _isTestingConnection = false;
   String? _connectionTestResult;
 
@@ -72,7 +74,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   void initState() {
     super.initState();
-    final settings = context.read<SettingsBloc>().state;
+    final bloc = context.read<SettingsBloc>();
+    _analytics = bloc.getAnalytics();
+    final settings = bloc.state;
     _baseUrlController.text = settings.baseUrl;
     _keyController.text = settings.byokKey ?? '';
     _selectedProvider = settings.byokProvider ?? 'Google Gemini';
@@ -356,7 +360,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
       body: BlocBuilder<SettingsBloc, SettingsState>(
         builder: (context, state) {
-          final analytics = state.analytics;
 
           return ListView(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -385,7 +388,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
               // 5. Usage & Token Analytics
               _buildSectionHeader('USAGE & TOKEN ANALYTICS', colors),
-              _buildAnalyticsCard(context, colors, analytics),
+              FutureBuilder<AnalyticsEntity>(
+                future: _analytics,
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState != ConnectionState.done) {
+                    return const LinearProgressIndicator();
+                  }
+                  return _buildAnalyticsCard(context, colors, snapshot.data);
+                },
+              ),
 
               const SizedBox(height: 22),
 
@@ -833,8 +844,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text(
                 'Multi-Provider BYOK',
@@ -990,8 +1004,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SizedBox(height: 14),
 
           // Temperature Slider
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text('Temperature (Creativity)', style: TextStyle(color: colors.textPrimary, fontSize: 13, fontWeight: FontWeight.w500)),
               Text(_temperature.toStringAsFixed(2), style: TextStyle(color: colors.primary, fontSize: 12, fontWeight: FontWeight.w700)),
@@ -1015,8 +1032,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
 
           // Max Output Tokens Slider
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text('Max Output Tokens', style: TextStyle(color: colors.textPrimary, fontSize: 13, fontWeight: FontWeight.w500)),
               Text('${_maxTokens.toInt()} tokens', style: TextStyle(color: colors.primary, fontSize: 12, fontWeight: FontWeight.w700)),
@@ -1139,8 +1159,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   // --- 5. Usage & Analytics Card ---
-  Widget _buildAnalyticsCard(BuildContext context, AppColors colors, dynamic analytics) {
-    final int totalTokens = analytics?.totalTokensUsed ?? 4820;
+  Widget _buildAnalyticsCard(BuildContext context, AppColors colors, AnalyticsEntity? analytics) {
+    final usage = analytics?.dailyUsage ?? const <DailyTokenUsage>[];
+    final estimatedCost = analytics?.estimatedCostUsd;
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -1152,8 +1173,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text('Weekly Token Consumption', style: TextStyle(color: colors.textPrimary, fontSize: 14, fontWeight: FontWeight.w600)),
               Container(
@@ -1164,7 +1188,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   border: Border.all(color: colors.border),
                 ),
                 child: Text(
-                  '$totalTokens tokens',
+                  analytics == null ? 'Unavailable' : '${analytics.totalTokensUsed} tokens',
                   style: TextStyle(color: colors.textPrimary, fontSize: 11, fontWeight: FontWeight.w700),
                 ),
               ),
@@ -1175,41 +1199,47 @@ class _SettingsScreenState extends State<SettingsScreen> {
           // Stat boxes
           Row(
             children: [
-              Expanded(child: _buildMetricPill(colors, 'Prompt Tokens', '2,450', Icons.arrow_upward_rounded)),
+              Expanded(child: _buildMetricPill(colors, 'Prompt Tokens', analytics?.promptTokens.toString() ?? '—', Icons.arrow_upward_rounded)),
               const SizedBox(width: 8),
-              Expanded(child: _buildMetricPill(colors, 'Completion Tokens', '2,370', Icons.arrow_downward_rounded)),
+              Expanded(child: _buildMetricPill(colors, 'Completion Tokens', analytics?.completionTokens.toString() ?? '—', Icons.arrow_downward_rounded)),
               const SizedBox(width: 8),
-              Expanded(child: _buildMetricPill(colors, 'Cost Saved', '\$0.14', Icons.savings_outlined)),
+              Expanded(child: _buildMetricPill(colors, 'Estimated Cost', estimatedCost == null ? '—' : '\$${estimatedCost.toStringAsFixed(2)}', Icons.savings_outlined)),
             ],
           ),
 
           const SizedBox(height: 18),
 
-          // Chart
-          SizedBox(
+          if (usage.isEmpty)
+            Text(
+              analytics == null ? 'Token usage could not be loaded.' : 'No usage in this period.',
+              style: TextStyle(color: colors.textMuted),
+            )
+          else SizedBox(
             height: 150,
             child: BarChart(
               BarChartData(
+                maxY: usage.fold<int>(1, (max, point) => point.totalTokens > max ? point.totalTokens : max).toDouble(),
                 barGroups: [
-                  BarChartGroupData(x: 0, barRods: [BarChartRodData(toY: 1200, color: colors.primary, width: 14, borderRadius: const BorderRadius.vertical(top: Radius.circular(3)))]),
-                  BarChartGroupData(x: 1, barRods: [BarChartRodData(toY: 2800, color: colors.primary, width: 14, borderRadius: const BorderRadius.vertical(top: Radius.circular(3)))]),
-                  BarChartGroupData(x: 2, barRods: [BarChartRodData(toY: 1900, color: colors.primary, width: 14, borderRadius: const BorderRadius.vertical(top: Radius.circular(3)))]),
-                  BarChartGroupData(x: 3, barRods: [BarChartRodData(toY: 4200, color: colors.primary, width: 14, borderRadius: const BorderRadius.vertical(top: Radius.circular(3)))]),
-                  BarChartGroupData(x: 4, barRods: [BarChartRodData(toY: 3100, color: colors.primary, width: 14, borderRadius: const BorderRadius.vertical(top: Radius.circular(3)))]),
-                  BarChartGroupData(x: 5, barRods: [BarChartRodData(toY: 5600, color: colors.primary, width: 14, borderRadius: const BorderRadius.vertical(top: Radius.circular(3)))]),
-                  BarChartGroupData(x: 6, barRods: [BarChartRodData(toY: 3800, color: colors.primary, width: 14, borderRadius: const BorderRadius.vertical(top: Radius.circular(3)))]),
+                  for (var index = 0; index < usage.length; index++)
+                    BarChartGroupData(x: index, barRods: [
+                      BarChartRodData(
+                        toY: usage[index].totalTokens.toDouble(),
+                        color: colors.info,
+                        width: 14,
+                        borderRadius: const BorderRadius.vertical(top: Radius.circular(3)),
+                      ),
+                    ]),
                 ],
                 titlesData: FlTitlesData(
                   bottomTitles: AxisTitles(
                     sideTitles: SideTitles(
                       showTitles: true,
                       getTitlesWidget: (v, _) {
-                        const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
                         final i = v.toInt();
-                        if (i >= 0 && i < days.length) {
+                        if (i >= 0 && i < usage.length && v == i) {
                           return Padding(
                             padding: const EdgeInsets.only(top: 6),
-                            child: Text(days[i], style: TextStyle(color: colors.textMuted, fontSize: 10)),
+                            child: Text(usage[i].label ?? usage[i].date, style: TextStyle(color: colors.textMuted, fontSize: 10)),
                           );
                         }
                         return const SizedBox.shrink();
@@ -1414,7 +1444,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 },
                 child: Text('Terms', style: TextStyle(color: colors.textSecondary, fontSize: 12)),
               ),
-              Text('•', style: TextStyle(color: colors.textMuted)),
+              Text('â€¢', style: TextStyle(color: colors.textMuted)),
               TextButton(
                 onPressed: () {
                   ScaffoldMessenger.of(context).showSnackBar(
@@ -1423,7 +1453,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 },
                 child: Text('Privacy Policy', style: TextStyle(color: colors.textSecondary, fontSize: 12)),
               ),
-              Text('•', style: TextStyle(color: colors.textMuted)),
+              Text('â€¢', style: TextStyle(color: colors.textMuted)),
               TextButton(
                 onPressed: () {
                   ScaffoldMessenger.of(context).showSnackBar(

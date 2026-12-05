@@ -25,8 +25,11 @@ class ApiConstants {
 
   // Documents & RAG endpoints
   static const String documents = '/documents';
+  static const String documentUploads = '/documents/uploads';
   static const String documentUpload = '/documents/upload';
   static String document(String id) => '/documents/$id';
+  static String documentView(String id) => '${document(id)}/view';
+  static String documentDownload(String id) => '${document(id)}/download';
   static const String documentYoutube = '/documents/youtube';
   static const String documentQuery = '/documents/query';
 

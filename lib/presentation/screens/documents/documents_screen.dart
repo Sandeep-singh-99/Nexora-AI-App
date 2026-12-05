@@ -1,13 +1,12 @@
-import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+
 import '../../../app/theme/app_colors.dart';
 import '../../../core/utils/date_helpers.dart';
-import '../../../core/utils/haptic_utils.dart';
+import '../../../domain/entities/document_entity.dart';
 import '../../blocs/documents/document_bloc.dart';
-import '../../widgets/app_button.dart';
-import '../../widgets/app_text_field.dart';
+import 'document_details_sheet.dart';
 import 'guardrails_dialog.dart';
 
 class DocumentsScreen extends StatefulWidget {
@@ -18,289 +17,268 @@ class DocumentsScreen extends StatefulWidget {
 }
 
 class _DocumentsScreenState extends State<DocumentsScreen> {
+  final _search = TextEditingController();
+  String? _fileType;
+
   @override
   void initState() {
     super.initState();
-    context.read<DocumentBloc>().add(LoadDocuments());
+    _load();
   }
 
-  Future<void> _pickAndUploadFile() async {
-    HapticUtils.lightImpact();
-    final result = await FilePicker.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: ['pdf', 'docx', 'txt', 'md'],
-    );
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
 
-    if (result.isNotEmpty && result.first.path != null) {
-      final file = File(result.first.path!);
-      if (mounted) {
-        context.read<DocumentBloc>().add(
-              UploadDocumentEvent(file: file, confirmSensitive: false),
-            );
-      }
+  void _load() => context.read<DocumentBloc>().add(
+        LoadDocuments(fileType: _fileType, search: _search.text.trim()),
+      );
+
+  Future<void> _pickAndUpload() async {
+    try {
+      final file = await FilePicker.pickFile(
+        type: FileType.custom,
+        allowedExtensions: ['pdf', 'docx'],
+      );
+      if (!mounted || file == null) return;
+      context.read<DocumentBloc>().add(UploadDocumentEvent(file: file.xFile));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not open the file picker.')),
+      );
     }
   }
 
-  void _showYouTubeIngestModal(AppColors colors) {
-    final urlController = TextEditingController();
-    showModalBottomSheet(
+  Future<void> _ingestYoutube() async {
+    var input = '';
+    final url = await showDialog<String>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: colors.card,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (bottomSheetCtx) {
-        return Padding(
-          padding: EdgeInsets.fromLTRB(
-            20,
-            20,
-            20,
-            20 + MediaQuery.of(bottomSheetCtx).viewInsets.bottom,
+      builder: (dialogContext) => AlertDialog(
+        scrollable: true,
+        title: const Text('Ingest YouTube transcript'),
+        content: TextField(
+          autofocus: true,
+          maxLength: 500,
+          keyboardType: TextInputType.url,
+          decoration: const InputDecoration(labelText: 'Video URL or ID'),
+          onChanged: (value) => input = value,
+          onSubmitted: (value) => Navigator.of(dialogContext).pop(value.trim()),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Cancel'),
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Icon(Icons.video_library_outlined, color: colors.textPrimary),
-                  const SizedBox(width: 8),
-                  Text(
-                    'Ingest YouTube Video',
-                    style: TextStyle(
-                      color: colors.textPrimary,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const Spacer(),
-                  IconButton(
-                    icon: Icon(Icons.close, color: colors.textMuted, size: 20),
-                    onPressed: () => Navigator.of(bottomSheetCtx).pop(),
-                  ),
-                ],
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(input.trim()),
+            child: const Text('Ingest'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || url == null || url.isEmpty) return;
+    context.read<DocumentBloc>().add(IngestYoutubeEvent(url));
+  }
+
+  Future<void> _handleFeedback(DocumentState state) async {
+    final warning = state.warning;
+    if (warning != null) {
+      final confirmed = await GuardrailsDialog.show(
+        context: context,
+        filename: warning.filename,
+        message: warning.message,
+        findings: warning.findings,
+      );
+      if (mounted && confirmed == true) {
+        context.read<DocumentBloc>().add(
+              UploadDocumentEvent(file: warning.file, confirmSensitive: true),
+            );
+      }
+      return;
+    }
+    final message = state.error ?? state.notice;
+    if (message != null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return BlocConsumer<DocumentBloc, DocumentState>(
+      listenWhen: (previous, current) =>
+          current.warning != null ||
+          current.error != null ||
+          current.notice != null,
+      listener: (_, state) => _handleFeedback(state),
+      builder: (context, state) {
+        final uploads = state.uploads;
+        return Scaffold(
+          appBar: AppBar(
+            title: const Text('Knowledge Documents'),
+            actions: [
+              IconButton(
+                icon: const Icon(Icons.video_call_outlined),
+                tooltip: 'Ingest YouTube',
+                onPressed: state.isBusy ? null : _ingestYoutube,
               ),
-              const SizedBox(height: 8),
-              Text(
-                'Extract transcripts and index content into your RAG knowledge base.',
-                style: TextStyle(color: colors.textSecondary, fontSize: 13),
-              ),
-              const SizedBox(height: 16),
-              AppTextField(
-                controller: urlController,
-                hintText: 'https://www.youtube.com/watch?v=...',
-                keyboardType: TextInputType.url,
-                prefixIcon: Icon(Icons.link, size: 18, color: colors.textMuted),
-              ),
-              const SizedBox(height: 20),
-              AppButton(
-                text: 'Ingest Transcript',
-                onPressed: () {
-                  final url = urlController.text.trim();
-                  if (url.isNotEmpty) {
-                    Navigator.of(bottomSheetCtx).pop();
-                    context.read<DocumentBloc>().add(IngestYoutubeEvent(url));
-                  }
-                },
+              IconButton(
+                icon: const Icon(Icons.upload_file_outlined),
+                tooltip: 'Upload Document',
+                onPressed: state.isBusy ? null : _pickAndUpload,
               ),
             ],
+          ),
+          body: ListView.builder(
+            padding: const EdgeInsets.all(16),
+            itemCount: state.documents.length + 2,
+            itemBuilder: (context, index) {
+              if (index == 0) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TextField(
+                      controller: _search,
+                      textInputAction: TextInputAction.search,
+                      onSubmitted: (_) {
+                        if (!state.isBusy) _load();
+                      },
+                      decoration: InputDecoration(
+                        labelText: 'Search by filename',
+                        suffixIcon: IconButton(
+                          tooltip: 'Search',
+                          icon: const Icon(Icons.search),
+                          onPressed: state.isBusy ? null : _load,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        for (final (label, type) in const [
+                          ('All uploads', null),
+                          ('PDF', 'pdf'),
+                          ('DOCX', 'docx'),
+                          ('YouTube', 'youtube'),
+                        ])
+                          ChoiceChip(
+                            label: Text(label),
+                            selected: _fileType == type,
+                            onSelected: state.isBusy
+                                ? null
+                                : (_) {
+                                    setState(() => _fileType = type);
+                                    _load();
+                                  },
+                          ),
+                      ],
+                    ),
+                    if (uploads != null && uploads.hasServerSummary) ...[
+                      const SizedBox(height: 12),
+                      Text(
+                        '${uploads.totalCount} uploads · ${uploads.pdfCount} PDF · '
+                        '${uploads.docxCount} DOCX · ${_formatSize(uploads.totalSizeBytes)}',
+                        style: TextStyle(color: colors.textSecondary),
+                      ),
+                    ],
+                    const SizedBox(height: 12),
+                    if (state.isBusy) const LinearProgressIndicator(),
+                  ],
+                );
+              }
+              if (index <= state.documents.length) {
+                final doc = state.documents[index - 1];
+                return _documentTile(context, doc, state.isBusy);
+              }
+              if (state.hasMore) {
+                return Center(
+                  child: OutlinedButton(
+                    onPressed: state.isBusy
+                        ? null
+                        : () => context.read<DocumentBloc>().add(
+                              const LoadDocuments(loadMore: true),
+                            ),
+                    child: const Text('Load more'),
+                  ),
+                );
+              }
+              if (state.documents.isEmpty && !state.isBusy) {
+                return Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 32),
+                  child: Column(
+                    children: [
+                      Text(state.error ??
+                          (_fileType == 'youtube'
+                              ? 'No YouTube transcripts found.'
+                              : 'No uploaded documents found.')),
+                      if (state.error != null)
+                        TextButton(
+                            onPressed: _load, child: const Text('Try again'))
+                      else if (_fileType != 'youtube')
+                        TextButton(
+                            onPressed: _pickAndUpload,
+                            child: const Text('Upload a PDF or DOCX')),
+                    ],
+                  ),
+                );
+              }
+              return const SizedBox.shrink();
+            },
           ),
         );
       },
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
+  Widget _documentTile(BuildContext context, DocumentEntity doc, bool busy) {
     final colors = context.colors;
+    final status = switch (doc.status) {
+      DocumentStatus.processing => 'Processing',
+      DocumentStatus.ready => 'Ready',
+      DocumentStatus.failed => 'Failed',
+    };
+    final statusColor = switch (doc.status) {
+      DocumentStatus.processing => colors.info,
+      DocumentStatus.ready => colors.success,
+      DocumentStatus.failed => colors.error,
+    };
 
-    return Scaffold(
-      backgroundColor: colors.background,
-      appBar: AppBar(
-        backgroundColor: colors.background,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        title: Text(
-          'Knowledge Documents (RAG)',
-          style: TextStyle(color: colors.textPrimary),
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: ListTile(
+        leading: Icon(doc.fileType == 'pdf'
+            ? Icons.picture_as_pdf_outlined
+            : Icons.description_outlined),
+        title: Text(doc.name),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(status, style: TextStyle(color: statusColor)),
+            if (doc.status == DocumentStatus.failed && doc.errorMessage != null)
+              Text(doc.errorMessage!),
+            Text('${doc.chunksCount} chunks · ${_formatSize(doc.sizeBytes)} · '
+                '${DateHelpers.formatShortDate(doc.createdAt.toLocal())}'),
+          ],
         ),
-        iconTheme: IconThemeData(color: colors.textPrimary),
-        actions: [
-          IconButton(
-            icon: Icon(Icons.video_call_outlined, color: colors.textSecondary),
-            tooltip: 'Ingest YouTube',
-            onPressed: () => _showYouTubeIngestModal(colors),
-          ),
-          IconButton(
-            icon: Icon(Icons.upload_file_outlined, color: colors.textSecondary),
-            tooltip: 'Upload Document',
-            onPressed: _pickAndUploadFile,
-          ),
-        ],
-      ),
-      body: BlocConsumer<DocumentBloc, DocumentState>(
-        listener: (context, state) {
-          if (state is DocumentSensitiveWarningState) {
-            GuardrailsDialog.show(
-              context: context,
-              file: state.file,
-              message: state.message,
-              findings: state.findings,
-              onProceedAnyway: () {
-                context.read<DocumentBloc>().add(
-                      UploadDocumentEvent(
-                        file: state.file,
-                        confirmSensitive: true,
-                      ),
-                    );
-              },
-            );
-          } else if (state is DocumentError) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(state.message),
-                backgroundColor: colors.dangerFill,
-              ),
-            );
-          }
-        },
-        builder: (context, state) {
-          if (state is DocumentLoading) {
-            return Center(
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                valueColor: AlwaysStoppedAnimation<Color>(colors.primary),
-              ),
-            );
-          }
-
-          if (state is DocumentLoaded) {
-            final docs = state.documents;
-            if (docs.isEmpty) {
-              return Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(20),
-                      decoration: BoxDecoration(
-                        color: colors.surface,
-                        borderRadius: BorderRadius.circular(24),
-                        border: Border.all(color: colors.border),
-                      ),
-                      child: Icon(Icons.folder_open, size: 48, color: colors.textMuted),
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      'No Knowledge Documents',
-                      style: TextStyle(
-                        color: colors.textPrimary,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'Upload PDF, DOCX or YouTube transcripts for RAG query context.',
-                      style: TextStyle(color: colors.textSecondary, fontSize: 13),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 20),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        AppButton(
-                          text: 'Upload File',
-                          icon: Icon(Icons.upload_file, size: 16, color: colors.textPrimary),
-                          onPressed: _pickAndUploadFile,
-                        ),
-                        const SizedBox(width: 12),
-                        AppButton(
-                          text: 'YouTube Ingest',
-                          variant: ButtonVariant.secondary,
-                          icon: Icon(Icons.video_library, size: 16, color: colors.textPrimary),
-                          onPressed: () => _showYouTubeIngestModal(colors),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              );
-            }
-
-            return ListView.separated(
-              padding: const EdgeInsets.all(16),
-              itemCount: docs.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 12),
-              itemBuilder: (context, index) {
-                final doc = docs[index];
-                final sizeKb = (doc.sizeBytes / 1024).toStringAsFixed(1);
-
-                return Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: colors.card,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: colors.borderSubtle),
-                  ),
-                  child: Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: colors.surface,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: colors.border),
-                        ),
-                        child: Icon(
-                          doc.fileType.toLowerCase().contains('pdf')
-                              ? Icons.picture_as_pdf
-                              : Icons.description,
-                          color: colors.textPrimary,
-                          size: 24,
-                        ),
-                      ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              doc.name,
-                              style: TextStyle(
-                                color: colors.textPrimary,
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              '${doc.chunksCount} chunks • ${sizeKb}KB • ${DateHelpers.formatShortDate(doc.createdAt)}',
-                              style: TextStyle(color: colors.textMuted, fontSize: 12),
-                            ),
-                          ],
-                        ),
-                      ),
-                      IconButton(
-                        icon: Icon(Icons.delete_outline, color: colors.textMuted, size: 20),
-                        onPressed: () {
-                          HapticUtils.lightImpact();
-                          context.read<DocumentBloc>().add(DeleteDocumentEvent(doc.id));
-                        },
-                      ),
-                    ],
-                  ),
-                );
-              },
-            );
-          }
-
-          return const SizedBox.shrink();
-        },
+        onTap: () => DocumentDetailsSheet.show(context, doc),
+        trailing: IconButton(
+          icon: const Icon(Icons.delete_outline),
+          tooltip: 'Delete ${doc.name}',
+          onPressed: busy
+              ? null
+              : () =>
+                  context.read<DocumentBloc>().add(DeleteDocumentEvent(doc.id)),
+        ),
       ),
     );
   }
 }
+
+String _formatSize(int bytes) => bytes >= 1024 * 1024
+    ? '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB'
+    : '${(bytes / 1024).toStringAsFixed(1)} KB';

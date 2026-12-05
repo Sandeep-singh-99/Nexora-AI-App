@@ -1,8 +1,11 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import '../../core/di/injection.dart';
 import '../../presentation/blocs/auth/auth_bloc.dart';
 import '../../presentation/blocs/auth/auth_state.dart';
+import '../../presentation/blocs/documents/document_bloc.dart';
 import '../../presentation/screens/auth/login_screen.dart';
 import '../../presentation/screens/auth/register_screen.dart';
 import '../../presentation/screens/chat/main_chat_screen.dart';
@@ -79,7 +82,10 @@ class AppRouter {
       GoRoute(
         path: '/documents',
         name: 'documents',
-        builder: (context, state) => const DocumentsScreen(),
+        builder: (context, state) => BlocProvider(
+          create: (_) => sl<DocumentBloc>(),
+          child: const DocumentsScreen(),
+        ),
       ),
       GoRoute(
         path: '/memory',
